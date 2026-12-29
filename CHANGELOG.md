@@ -28,6 +28,7 @@
 - gx-work가 gx-edge-cases를 부를 때만 요청 원문을 넘기지 않던 문제.
 - gx-context 재스캔이 이미 있는 요구사항 원장(`status.md`)을 빈 템플릿으로 덮어쓸 수 있던 지시. 재스캔은 기존 문서를 Write하지 않고 달라진 점만 제안한다.
 - 역할 정의에 남아 있던 옛 문구(`design-critic`의 고정 총평 문구와 "PRD" 용어).
+- Windows에 jq가 설치돼 있으면 줄을 이어 쓴 커밋(`git com` 뒤 역슬래시·줄바꿈·`mit`)과 PowerShell에서 다음 줄로 넘긴 강제 푸시 옵션이 가드를 지나가던 문제. Windows용 jq가 값 안의 줄바꿈을 CRLF로 내보내 줄 이음 판정이 어긋났다. 가드가 줄바꿈을 LF 하나로 맞춘 뒤 판정한다(PowerShell의 CR 하나짜리 줄바꿈 포함). main의 Windows CI는 v4.1.0부터 이 검사로 실패하고 있었다.
 
 ### 검증
 
