@@ -15,14 +15,12 @@ allowed-tools:
   - Bash(git rev-parse *)
   - Bash(svn info *)
   # 의존성 조회: 본문의 명령만 그대로 허용한다(fix·설치 명령은 사전 승인하지 않는다)
-  - Bash(./gradlew dependencies)
   - Bash(npm outdated --json)
   - Bash(npm audit --json)
   - Bash(pip list --outdated --format=json)
   - Bash(python -m pip list --outdated --format=json)
   - Bash(python3 -m pip list --outdated --format=json)
   - Bash(pip-audit --format=json)
-  - Bash(cargo tree --depth 1)
   - Bash(cargo audit --json)
   # 결과 분류 helper
   - Bash(python *gx-dependency-result.py*)
@@ -55,7 +53,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 
 코드 복잡도·중복·dead code, 아키텍처 위반·순환 의존, 오래된·취약한 의존성, 테스트 공백을 찾고 심각도×수정 비용으로 개선 순서를 정한다. 코드를 고치지 않는다. 비즈니스 정책 분석은 gx-lens, 특정 변경의 엣지케이스 조사는 gx-edge-cases가 맡고, 성능 벤치마크는 실행하지 않는다.
 
-정적 분석과 실제 의존성 조회를 구별한다. manifest·lock 파일 읽기는 정적 분석이고, 아래 Gradle/npm/pip/Cargo 명령은 네트워크·캐시를 쓰거나 프로젝트 스크립트를 실행할 수 있어 완전한 무변경 조회로 표시하지 않는다. 사용자가 실행·네트워크를 금지했으면 해당 명령을 실행하지 않고 정적으로 확인한 버전과 `실제 조회 미실행`을 보고한다. 설치·`fix` 명령이나 제품 코드·설정 변경은 하지 않는다. Python은 설치된 순수 [결과 분류 helper](../../../scripts/gx-dependency-result.py)에만 쓴다. 이 helper는 외부 명령을 실행하거나 파일을 쓰지 않는다.
+정적 분석과 실제 의존성 조회를 구별한다. manifest·lock 파일 읽기는 정적 분석이고, 아래 npm/pip/Cargo 명령은 네트워크·캐시를 쓰거나 프로젝트 스크립트를 실행할 수 있어 완전한 무변경 조회로 표시하지 않는다. 사용자가 실행·네트워크를 금지했으면 해당 명령을 실행하지 않고 정적으로 확인한 버전과 `실제 조회 미실행`을 보고한다. 설치·`fix` 명령이나 제품 코드·설정 변경은 하지 않는다. Python은 설치된 순수 [결과 분류 helper](../../../scripts/gx-dependency-result.py)에만 쓴다. 이 helper는 외부 명령을 실행하거나 파일을 쓰지 않는다.
 
 ## 인자
 
@@ -76,7 +74,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 1. VCS에 따라 프로젝트 루트를 확인한다.
    - git: `git rev-parse --show-toplevel`
    - svn: `svn info`의 Working Copy Root Path, 또는 `pwd`
-2. `.claude/config.json`의 `projectTypes.detect` 설정을 기준으로 프로젝트 타입을 우선 감지한다 (gx-commit/gx-work 스킬과 동일한 방식).
+2. `.claude/config.json`의 `projectTypes.detect` 설정을 기준으로 프로젝트 타입을 우선 감지한다.
 3. config에서 타입을 판단할 수 없는 경우에만 빌드/설정 파일을 추가 단서로 사용한다:
    - `build.gradle.kts` / `build.gradle` → java/kotlin
    - `package.json` → node
@@ -87,7 +85,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 
 1. 소스 디렉토리에서 코드 파일 수를 카운트한다.
 2. 파일 100개 이하 → 소규모, 100~500 → 중규모, 500+ → 대규모.
-3. 대규모 프로젝트에서 TARGET이 미지정이면 "프로젝트가 큽니다 (N개 파일). 특정 도메인이나 디렉토리로 범위를 좁힐까요?"라고 대화로 묻고 답을 기다린다.
+3. 대규모 프로젝트에서 TARGET이 미지정이면 "프로젝트가 큽니다 (N개 파일). 특정 도메인이나 디렉토리로 범위를 좁힐까요?"라고 대화로 묻고 답을 기다린다. 사용자가 프로젝트 전체를 보라고 했으면 묻지 않는다.
 
 ### 0-3: context / references 연동
 
@@ -176,7 +174,7 @@ config `projectTypes`에서 감지된 타입 기준으로 의존성 상태를 �
 
 **java/kotlin:**
 1. `build.gradle.kts` 또는 `build.gradle`을 Read하여 의존성 목록을 파악한다.
-2. `./gradlew dependencies` 실행이 가능하면 (`timeout: 180000`, 그래프 구성에 1분 넘게 걸리기도 한다) 의존성 트리를 확인한다. 트리는 helper가 분류하지 않는 참고 조회라 발견 수와 health `statuses`에 넣지 않는다. 지원하는 취약점 감사가 없으므로 `deps:audit`는 `unsupported`로 둔다.
+2. 의존성 트리를 만드는 빌드 도구 실행(`./gradlew dependencies` 등)은 하지 않는다. 몇 분씩 걸리는데 결과에 쓰지 않는다. 빌드 파일에 적힌 의존성만 보고, 사용자가 트리를 요청했을 때만 실행 여부를 확인한다. 지원하는 취약점 감사가 없으므로 `deps:audit`는 `unsupported`로 둔다.
 3. 주요 프레임워크 버전 (Spring Boot, JDK, eGovFrame 등)의 EOL 여부를 확인한다.
 
 **node:**
@@ -192,8 +190,7 @@ config `projectTypes`에서 감지된 타입 기준으로 의존성 상태를 �
 
 **rust:**
 1. `Cargo.toml`을 Read하여 의존성 목록을 파악한다.
-2. `cargo tree --depth 1` (`timeout: 60000`)로 직접 의존성을 확인한다. Gradle 트리처럼 참고 조회라 `statuses`에 넣지 않는다.
-3. `cargo audit --json` (`timeout: 60000`)이 실행 가능하면 알려진 취약점을 확인한다. 미설치면 분석 불가로 보고한다. 취약점 발견에 따른 non-zero는 정상 JSON 스키마와 개수 일치가 확인된 경우에만 결과로 인정한다.
+2. `cargo audit --json` (`timeout: 60000`)이 실행 가능하면 알려진 취약점을 확인한다. 미설치면 분석 불가로 보고한다. 취약점 발견에 따른 non-zero는 정상 JSON 스키마와 개수 일치가 확인된 경우에만 결과로 인정한다.
 
 **그 외 (분석 절차 미정의 타입·감지 불가):**
 - 건너뛰지 않고 보고서에 명시 기재한다: "의존성 분석 미지원 — 수동 확인 필요 (vendored 라이브러리, git 서브모듈, 시스템 패키지 여부를 직접 점검하세요)". C/Make처럼 패키지 매니저가 없는 생태계가 여기 해당한다. 조용한 생략 금지.

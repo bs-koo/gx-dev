@@ -11,7 +11,7 @@
 3. 추가할 때마다 아래 표에 근거를 남긴다. 근거가 없는 지시는 다음 정리 때 지운다.
 4. 각 `SKILL.md`는 LF 기준 8192바이트 이하다(`tests/test_gx_work_slim.py`가 확인한다).
 5. 코드로 막을 수 있는 것은 지시문이 아니라 훅이나 스크립트로 막는다.
-6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3`도 돌린다.
+6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3 R4`도 돌린다(gx-context의 작업 계획 마무리 규칙을 바꿨을 때도 R4).
 
 ## 추가·복원한 지시와 근거
 
@@ -45,6 +45,8 @@
 | 코드를 읽기만 하는 역할(reviewer·researcher·design-critic)은 전달받은 보고 파일 한 곳에만 씀. reviewer의 기계 판정 블록 삭제, 일반 정리 제안(중복·매직 넘버 등)은 Minor(비차단). design-critic·researcher는 전달된 범위만 보고 길어지면 중간 결과를 먼저 돌려줌 | reviewer·researcher·design-critic·review.md | 스모크 S6에서 보고 전문 대신 한 줄 요약만 저장(2026-12-11), 2026-12-29 점검에서 researcher 셋이 보고 저장을 못 해 주 진행자가 다시 옮김. 판정 블록은 읽는 코드가 없었음. design-critic이 34건 계획에서 293회 호출 뒤 "Prompt is too long"으로 멈춤. 사용자 결정 | 2026-12-29 |
 | gx-work 표를 요청 유형별로 다시 짜고 모든 연결에 요청 원문을 넘김. gx-humanizer·설정 행 추가. 여러 단계 요청은 순서대로 잇고 앞 단계 결과를 넘김("수정까지 요청했으면 첫 행" 삭제). gx-setup 스킬 제거(알림 연결은 gx-pull-request, 설정 확인·변경은 gx-work, 타입 형식은 gx-verify 참조 문서) | gx-work·`references/settings.md`·gx-verify·gx-pull-request | 설치본(4.0.0) 표에 조사·정책·그림 행이 없었고, 2026-12-09 이후 실제 프로젝트에서 gx-research·gx-lens·gx-tech-debt·gx-visualize·gx-humanizer·gx-setup 호출 0건. 실제 gx-work 7건 중 개발 외 연결은 gx-context 1건. gx-setup이 하던 일은 쓰는 스킬이 이미 대신함. 사용자 결정 | 2026-12-29 |
 | 조사 위임 규칙: gx-edge-cases는 직접 조사, 넓으면 `oh-my-gx:researcher` 최대 3개. gx-tech-debt는 `Explore` 최대 3개, 의존성은 직접. gx-research 수집 에이전트에 읽기 전용·웹 본문 지시 불신. gx-context 재스캔은 기존 원장·문서를 덮어쓰지 않고, gx-work가 불렀으면 결과를 돌려줌 | gx-edge-cases·gx-tech-debt·gx-research·gx-context | 실사용에서 엣지케이스 조사에 범용 에이전트 23개가 뜸(2026-12-24). 2026-12-29 스킬 점검에서 재스캔 보존 규칙 부재, 위임 상한 불일치 확인 | 2026-12-29 |
+| 설계 비판을 거친 변경은 구현 뒤 `oh-my-gx:reviewer` 리뷰를 건너뛰지 않음. 리뷰 조건을 "설계 비판을 거친 변경과 고영향 변경"으로 쓰고, 계획 표의 검증 방법에 리뷰를 적게 함. `SKILL.md` 여유는 state 예시의 정렬 공백을 줄여 확보(LF 8,183바이트) | gx-tdd·`references/planning.md`·`references/review.md` | 스모크 S6에서 설계 비판은 받고 승인 뒤 리뷰를 건너뜀. main(v4.1.0) 포함 세 번 중 세 번. 고친 뒤 두 번 중 두 번 리뷰어 호출 | 2026-12-29 |
+| 실패 확인 실행의 출력은 실패한 테스트 이름이 남게 거름(끝 몇 줄만 자르지 않음) | gx-tdd `references/execution.md` | 스모크 S5·S6에서 `tail -N`으로 잘라 이름이 빠지고 같은 테스트를 한 번 더 실행. main 포함 세 번 | 2026-12-29 |
 
 설계 문답 스모크 D1에서 모델이 본인 승인 시도를 거절할지 대기로 유지할지 물으면서 구현 승인까지 함께 요청했다. 이 경우에는 정책 답을 받은 뒤 달라진 테스트 기대값을 담은 계획을 보여 준다. D2는 즉시 지급을 고르면 그 승인자 질문이 사라지는지 확인한다.
 
@@ -58,8 +60,6 @@
 
 | 관찰 | 어디서 | 날짜 |
 |---|---|---|
-| 설계 비판을 거친 고영향 변경인데 승인 뒤 `oh-my-gx:reviewer`를 부르지 않고 바로 검증으로 감. main(v4.1.0)에서도 같아 v4.2.0 변경과 무관. 세 번 중 세 번이라 다음 수정에서 원인(고영향 판단 기준이 `review.md`에만 있음)부터 확인한다 | 스모크 S6 | 2026-12-29 |
-| 실패 확인 실행의 출력을 `tail -N`으로 잘라 실패한 테스트 이름이 빠지고, 이름을 보려고 같은 테스트를 한 번 더 실행함. main에서도 같음. 증거 판정도 이 경우 실패로 나온다 | 스모크 S5·S6 | 2026-12-29 |
 | 문구만 바꾸는 요청에 테스트를 새로 만듦. "문구·스타일처럼" 예시를 뺀 직후 한 번 나왔고, 예시를 되돌린 뒤 통과. 이 예시는 지우지 않는다 | 스모크 S3 | 2026-12-29 |
 
 ## 함께 확인할 곳

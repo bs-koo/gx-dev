@@ -61,10 +61,13 @@ class SettingsWithoutSetupSkillTests(unittest.TestCase):
             with self.subTest(contract=contract):
                 self.assertIn(contract, settings)
         # 미리 채우게 하지 않는다: 값이 없으면 쓰는 스킬이 그때 저장한다.
-        self.assertRegex(settings, r"미리[^.\n]*(필요|않)")
+        self.assertIn("미리 채울 필요는 없다", settings)
 
     def test_chat_is_connected_from_pull_request_and_skipping_writes_nothing(self):
         chat = read(CHAT)
+        # 웹훅 주소는 비밀 값이다: 가려서 보여 주고, 설정 파일이 추적 중이면 먼저 알리고, 주소 형식을 확인한다.
+        for phrase in ("가려서", "git ls-files --error-unmatch .claude/config.json", "https://chat.googleapis.com/"):
+            self.assertIn(phrase, chat)
         skip = chat.split('- "건너뛰기" →', 1)[1].split("\n", 1)[0]
         self.assertIn("config를 바꾸지 않고", skip)
         self.assertNotIn("gx-setup", chat)
@@ -267,6 +270,25 @@ class DetectionCheckTests(unittest.TestCase):
             self.assertIn("no project types detected", missed.stderr)
 
 
+class MovedSetupContractsTests(unittest.TestCase):
+    """gx-setup이 맡던 계약이 옮겨 간 자리에서 지켜지는지 본다."""
+
+    def test_base_branch_is_asked_only_when_it_cannot_be_decided(self):
+        pull_request = read(SKILLS / "gx-pull-request/SKILL.md")
+        self.assertIn("5번으로도 가릴 수 없을 때만 묻는다", pull_request)
+        self.assertIn("다음부터 기본값으로 저장", pull_request)
+
+    def test_verify_saves_only_missing_project_type_keys(self):
+        self.assertIn("--missing-only", read(SKILLS / "gx-verify/SKILL.md"))
+
+    def test_dev_sharing_can_be_changed_later_through_settings(self):
+        ignore = read(SKILLS / "gx-work/references/dev-ignore-check.md")
+        self.assertIn("`.dev` 공유 설정을 바꿔 달라고 요청하세요", ignore)
+        settings = read(SKILLS / "gx-work/references/settings.md")
+        self.assertIn("dev-ignore-check.md", settings)
+        self.assertIn("devSharing", settings)
+
+
 class WorkRoutingCoverageTests(unittest.TestCase):
     """gx-work가 개발 말고도 요청 의도에 맞는 스킬로 연결하는지 지시문 수준에서 확인한다."""
 
@@ -276,7 +298,10 @@ class WorkRoutingCoverageTests(unittest.TestCase):
     def test_every_gx_skill_is_reachable_from_the_work_entry(self):
         names = sorted(path.name for path in SKILLS.iterdir()
                        if path.name.startswith("gx-") and (path / "SKILL.md").is_file())
-        missing = [name for name in names if name != "gx-work" and name not in self.work]
+        # 본문 다른 곳의 언급이 아니라 "의도별 처리" 표의 행에서 찾는다.
+        section = self.work.split("## 의도별 처리", 1)[1].split("\n## ", 1)[0]
+        table = "\n".join(line for line in section.splitlines() if line.startswith("|"))
+        missing = [name for name in names if name != "gx-work" and name not in table]
         self.assertEqual(missing, [], "gx-work 표에서 닿지 않는 스킬")
 
     def test_multi_step_requests_are_chained_in_order_instead_of_jumping_to_development(self):

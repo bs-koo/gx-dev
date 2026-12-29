@@ -45,6 +45,8 @@ Claude Code에서는 저장소 루트에서 `python -B tests/smoke/smoke.py prob
 
 ## 설치·setup
 
+S1~S3은 gx-setup 스킬이 있던 버전의 실측 기록이다. v4.2.0에서 gx-setup을 없앴으므로 다시 실행할 시나리오가 아니다. 현재 설치·발견은 X1로 확인한다.
+
 Windows 예시: `codex.cmd plugin marketplace add bs-koo/oh-my-gx`, `codex.cmd plugin add oh-my-gx@oh-my-gx`, `codex.cmd plugin list --json`. Codex 입력창의 `/skills`에서 GX 스킬을, `/hooks`에서 훅 정의와 사용자 신뢰를 확인한다. Git source(`source:url,url:./`)로 깨끗하게 설치한 cache와 개발용 local source(`source:local,path:./`)를 구분한다. Python/Bash/Git 실행 가능 여부를 확인한다.
 
 | ID | 입력·환경 | 필수 증거 | 상태 |

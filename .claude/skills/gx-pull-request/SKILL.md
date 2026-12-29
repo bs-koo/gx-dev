@@ -34,7 +34,7 @@ allowed-tools:
 
 현재 브랜치의 커밋으로 PR을 만들고 주소를 알린다. 리뷰어가 코드를 열기 전에 왜, 무엇을 바꿨는지 알 수 있게 쓴다. 한국어로 응답한다.
 
-Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/references/codex-runtime.md)을 읽는다. SVN 프로젝트(`.claude/config.json`의 `vcs`가 `svn`)면 PR이 없으므로 지원하지 않는다고 알린다.
+Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/references/codex-runtime.md)을 읽는다. SVN 프로젝트(config `vcs`가 `svn`이거나 git 저장소가 아닌 SVN 작업 사본)면 PR이 없으므로 지원하지 않는다고 알린다.
 
 ## 만들면 안 되는 경우
 

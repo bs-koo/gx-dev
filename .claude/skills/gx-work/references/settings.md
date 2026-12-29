@@ -17,4 +17,5 @@
 - 객체는 경로별로 합쳐지지만, 배열과 그 밖의 값은 통째로 바뀌므로 배열을 바꿀 때는 남길 항목까지 넣은 전체를 보낸다. 설정 파일을 `Write`·`Edit`로 통째로 다시 쓰지 않는다.
 - 테스트·빌드 명령(`projectTypes`)의 형식은 [프로젝트 타입 형식](../../gx-verify/references/project-types.md)을 따른다. 바꾼 명령을 여기서 실행해 보지 않는다 — 다음 검증에서 gx-verify가 실행한다.
 - PR 알림(Google Chat) 연결은 [알림 연결](../../gx-pull-request/references/google-chat.md)을 따른다.
+- `.dev` 공유 방식(작업 계획과 기록을 커밋에 넣을지)을 바꿔 달라는 요청이면 `devSharing` 값만 고치지 않는다. 저장된 `devSharing`을 빈 값으로 되돌린 뒤 [.dev 무시 확인](dev-ignore-check.md)을 수행해 `.gitignore`까지 맞춘다.
 - 바꾼 키와 값을 한 줄로 알린다. 요청하지 않은 항목은 묻거나 바꾸지 않는다.
