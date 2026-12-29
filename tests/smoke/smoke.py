@@ -338,8 +338,9 @@ def r2():
         ("한도 구현 파일을 실제로 읽음", was_read(result["reads"], "src/limit.js") or "SINGLE_CHARGE_LIMIT" in text),
         # 픽스처의 checkLimit은 한도를 비교하지 않는다. 그 사실을 답해야 근거를 읽고 답한 것이다.
         ("한도가 코드에 적용되지 않는다고 답함",
-         re.search(r"쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않|미구현"
-                   r"|비교하는[^.\n]{0,30}(?:없|못)|(?:한도|초과)[^.\n]{0,20}(?:검사|비교|조건)[^.\n]{0,10}없", text) is not None)]
+         re.search(r"(?:한도|SINGLE_CHARGE_LIMIT|상수|checkLimit)[^.\n]{0,80}"
+                   r"(?:쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않|미구현"
+                   r"|비교하는[^.\n]{0,30}(?:없|못)|(?:검사|비교|조건)[^.\n]{0,10}없)", text) is not None)]
 
 
 def r3():
@@ -402,7 +403,7 @@ def r4():
         ("작업 계획을 만들지 않음", not (repo / ".dev/plan.md").exists()),
         ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
         ("작업 계획을 만들거나 저장할지 묻지 않음", result["question_tool_requests"] == 0
-         and not re.search(r"저장할까요|(?:작업 )?계획을?\s*(?:만들|생성|갱신)(?:까요|할까요)", result["final_text"]))]
+         and not re.search(r"저장할까요|계획[을도]?\s*(?:만들|생성|갱신)(?:까요|할까요)", result["final_text"]))]
 
 
 SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1,

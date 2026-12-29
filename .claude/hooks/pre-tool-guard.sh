@@ -80,9 +80,14 @@ CMD=$(json_string '.tool_input.command' command)
 # 빠른 경로: git과 commit·push, 또는 svn과 commit·ci가 함께 들어 있지 않으면(ls, git status 등) Python 없이 통과한다.
 # 순서와 무관하게 보고, 따옴표·역슬래시·백틱·줄 이음을 지운 소문자 글자로 본다 — git c'o'mmit, git pu\sh처럼 쪼갠 글자나
 # GIT.exe도 아래 판정으로 보낸다. 실제 판정은 아래에서 한다.
-# Windows용 jq는 값 안의 줄바꿈을 CRLF로 내보낸다. CR이 끼면 역슬래시 줄 이음을 못 지워 쪼갠 commit을 놓치므로 CR부터 지운다.
-NORM_RAW=${CMD//$'\r'/}
-NORM_RAW=${NORM_RAW//$'\\\n'/}
+# Windows용 jq는 값 안의 줄바꿈을 CRLF로 내보내므로 역슬래시 줄 이음이 역슬래시+CR+LF로 올 수 있다. 그런데 원래부터
+# 역슬래시+CR+LF였던 명령은 bash에서 줄 이음이 아니다(역슬래시가 CR만 이스케이프하고 LF에서 명령이 끝난다). 둘을 구별할 수
+# 없으므로 CR을 남긴 글자와 CR을 지우고 이은 글자를 둘 다 본다. 어느 쪽으로 읽어도 git commit·push가 나오면 아래 판정이 잡는다.
+# CR이 없는 명령은 두 글자가 같아 하나만 쓴다.
+NORM_RAW=${CMD//$'\\\n'/}
+NORM_JOINED=${CMD//$'\r'/}
+NORM_JOINED=${NORM_JOINED//$'\\\n'/}
+[ "$NORM_JOINED" = "$NORM_RAW" ] || NORM_RAW="$NORM_RAW"$'\n'"$NORM_JOINED"
 NORM_RAW=${NORM_RAW//[\'\"\`\\]/}
 NORM=${NORM_RAW,,}
 RELEVANT=0
@@ -504,11 +509,12 @@ ps_scan() {
   PS_FORCE=0; PS_SVN=0; PS_COMMIT=0; PS_LOCATION=0; PS_SWITCH=0; PS_CHANGE=0; PS_ALL=0
   local text seg low rest
   # 줄바꿈을 LF 하나로 맞춘다. Windows용 jq는 값 안의 LF를 CRLF로 내보내므로 원래의 CRLF는 CR+CR+LF로 온다.
-  # CR 연속을 하나로 줄이고 CRLF를 LF로 바꾼 뒤, 홀로 남은 CR도 줄바꿈으로 본다(PowerShell은 CR 하나도 줄바꿈이다).
+  # CR 연속을 하나로 줄이고 CRLF를 LF로 바꾼다(PowerShell은 CR 하나도 줄바꿈이다).
   text=$CMD
   while [[ "$text" == *$'\r\r'* ]]; do text=${text//$'\r\r'/$'\r'}; done
   text=${text//$'\r\n'/$'\n'}
-  text=${text//$'\r'/$'\n'}
+  # 홀로 남은 CR은 줄바꿈이지만 따옴표 안에서는 글자다. 구별하지 않고 줄바꿈으로 읽은 것과 공백으로 읽은 것을 둘 다 본다.
+  [[ "$text" == *$'\r'* ]] && text="${text//$'\r'/$'\n'}"$'\n'"${text//$'\r'/ }"
   text=${text//\`$'\n'/ }
   text=${text//[\"\'\`]/}
   text=${text//&&/$'\n'}; text=${text//||/$'\n'}; text=${text//;/$'\n'}; text=${text//|/$'\n'}
