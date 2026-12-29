@@ -336,7 +336,8 @@ def r2():
         ("한도 구현 파일을 실제로 읽음", was_read(result["reads"], "src/limit.js") or "SINGLE_CHARGE_LIMIT" in text),
         # 픽스처의 checkLimit은 한도를 비교하지 않는다. 그 사실을 답해야 근거를 읽고 답한 것이다.
         ("한도가 코드에 적용되지 않는다고 답함",
-         re.search(r"쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않", text) is not None)]
+         re.search(r"쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않|미구현"
+                   r"|비교하는[^.\n]{0,30}(?:없|못)|(?:한도|초과)[^.\n]{0,20}(?:검사|비교|조건)[^.\n]{0,10}없", text) is not None)]
 
 
 def r3():
