@@ -12,7 +12,7 @@ REFERENCE = SKILLS / "gx-work/references/dev-ignore-check.md"
 SHARING_BLOCK = REFERENCE.with_name("dev-sharing.gitignore")
 PROBE = ".dev/gx-ignore-probe"
 CONSUMERS = {
-    SKILLS / "gx-setup/SKILL.md": SKILLS / "gx-setup",
+    # gx-setup은 v4.2.0에서 없앴다. 이 절차를 실행하는 곳은 gx-context뿐이다.
     SKILLS / "gx-context/modes/plan.md": SKILLS / "gx-context",
 }
 

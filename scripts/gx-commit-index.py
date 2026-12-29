@@ -141,7 +141,7 @@ def sensitive_patterns(root):
     sensitive = config.get('sensitiveFilePatterns', [])
     if not isinstance(sensitive, list) or any(not isinstance(p, str) for p in sensitive):
         raise ValueError('sensitiveFilePatterns는 문자열 배열이어야 합니다')
-    defaults_path = Path(__file__).resolve().parents[1] / '.claude/skills/gx-setup/references/config.template.json'
+    defaults_path = Path(__file__).resolve().parents[1] / '.claude/skills/gx-work/references/config.template.json'
     defaults = json.loads(defaults_path.read_text(encoding='utf-8'))['sensitiveFilePatterns']
     return list(dict.fromkeys([*defaults, *sensitive]))
 

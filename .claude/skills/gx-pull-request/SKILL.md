@@ -13,6 +13,7 @@ allowed-tools:
   - Bash(git status:*)
   - Bash(git rev-parse:*)
   - Bash(git merge-base:*)
+  - Bash(git ls-files:*)
   - Bash(gh:*)
   # GH_HOST=<host> gh <cmd> 형태(GitHub Enterprise 호스트 지정)
   - Bash(GH_HOST=github.com gh:*)
@@ -100,4 +101,4 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 ## 알림
 
-새 PR을 만들었고 config `notifications.googleChat`의 `enabled`가 `true`이며 `webhookUrl`이 있으면 `[프로젝트 폴더 이름] 새로운 PR을 확인해주세요: <주소>`를 보낸다(JSON 본문을 임시 파일에 쓰고 `curl --max-time 10 -s -o /dev/null -X POST "<webhookUrl>" -H "Content-Type: application/json; charset=utf-8" --data-binary "@<파일>"`). 실패해도 경고만 한다. 설정이 없으면 아무 말도 하지 않는다.
+새 PR을 만들었고 config `notifications.googleChat`의 `enabled`가 `true`이며 `webhookUrl`이 있으면 `[프로젝트 폴더 이름] 새로운 PR을 확인해주세요: <주소>`를 보낸다(JSON 본문을 임시 파일에 쓰고 `curl --max-time 10 -s -o /dev/null -X POST "<webhookUrl>" -H "Content-Type: application/json; charset=utf-8" --data-binary "@<파일>"`). 실패해도 경고만 한다. 설정이 없으면 아무 말도 하지 않는다. 알림을 연결·변경해 달라는 요청은 [알림 연결](references/google-chat.md)을 따른다.
