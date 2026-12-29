@@ -10,7 +10,8 @@ CODEX_MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 README = ROOT / "README.md"
 INDEX = ROOT / "index.html"
-SKILL_DIR = ROOT / ".claude" / "skills" / "gx-visualize"
+SKILLS = ROOT / ".claude" / "skills"
+SKILL_COUNT = 11
 
 
 class BalancedHtmlParser(HTMLParser):
@@ -53,7 +54,7 @@ class BalancedHtmlParser(HTMLParser):
             self.errors.append(f"expected closing tag {expected}, got {tag}")
 
 
-class GxVisualizePublicDocsTests(unittest.TestCase):
+class PublicDocsTests(unittest.TestCase):
     def read(self, path: Path) -> str:
         self.assertTrue(path.is_file(), f"required public file is missing: {path}")
         return path.read_text(encoding="utf-8")
@@ -72,51 +73,27 @@ class GxVisualizePublicDocsTests(unittest.TestCase):
         )
         self.assertEqual(plugin["version"], version)
 
-    def test_readme_publishes_current_skill_contract(self):
-        self.assertTrue(SKILL_DIR.is_dir(), "gx-visualize skill directory must ship")
+    def test_readme_publishes_the_current_skills(self):
         readme = self.read(README)
+        names = sorted(path.parent.name for path in SKILLS.glob("gx-*/SKILL.md"))
+        self.assertEqual(len(names), SKILL_COUNT)
+        self.assertIn(f"GX 스킬 {SKILL_COUNT}개", readme)
+        for name in names:
+            with self.subTest(skill=name):
+                self.assertIn(f"**{name}**", readme)
+        # 5.0.0에서 뺀 스킬과 그 안내서를 가리키지 않는다.
+        self.assertNotIn("gx-visualize", readme)
+        self.assertFalse((ROOT / "docs/gx-visualize-guide.md").exists())
 
-        self.assertIn("gx-visualize", readme)
-        self.assertIn("docs/gx-visualize-guide.md", readme)
-        self.assertIn("GX 스킬 12개", readme)
-        guide = self.read(ROOT / "docs/gx-visualize-guide.md")
-
-        for term in (
-            "시각화 포함",
-            "trace",
-            "progress",
-            "impact",
-            ".dev/{branch-slug}/visual/",
-            "Archify",
-            "Mermaid",
-            "정적 HTML",
-        ):
-            with self.subTest(term=term):
-                self.assertIn(term, guide)
-
-        self.assertIn("실행에 실패하면", guide)
-        self.assertIn("운영 토폴로지", guide)
-
-    def test_github_pages_publishes_accessible_visualization_feature(self):
+    def test_github_pages_lists_the_current_skills_with_accessible_examples(self):
         page = self.read(INDEX)
-
-        for term in (
-            "gx-visualize",
-            "trace",
-            "progress",
-            "impact",
-            ".dev/{branch-slug}/visual/",
-            "docs/gx-visualize-guide.md",
-        ):
-            with self.subTest(term=term):
-                self.assertTrue(term in page, f"public visualization reference missing: {term}")
-
         self.assertIn('id="skills"', page)
-        self.assertEqual(len(list((ROOT / ".claude/skills").glob("gx-*/SKILL.md"))), 12)
+        self.assertIn(f"{SKILL_COUNT}개 전문 스킬", page)
+        self.assertNotIn("gx-visualize", page)
 
         parser = BalancedHtmlParser()
         parser.feed(page)
-        self.assertTrue(any("gx-visualize" in label for label in parser.image_labels))
+        self.assertTrue(parser.image_labels, "terminal examples are expected on the page")
         self.assertTrue(all(parser.image_labels), "terminal examples need accessible labels")
 
     def test_github_pages_html_is_balanced_without_script_runtime(self):

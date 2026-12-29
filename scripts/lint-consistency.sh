@@ -159,10 +159,10 @@ done
 grep -q "compute_fingerprint" .claude/hooks/pre-tool-guard.sh \
   || fail "훅 지문 계산 함수(compute_fingerprint) 누락: pre-tool-guard.sh"
 # 지문 계산 규약이 훅·gx-verify·회귀 테스트에서 동일해야 한다
-# (임시 인덱스 트리 해시 + .dev 인덱스 제거 — git diff HEAD 방식은 신규 파일 스테이징 시 값이 바뀐다)
+# (임시 인덱스 트리 해시 + 기록 폴더 인덱스 제거 — git diff HEAD 방식은 신규 파일 스테이징 시 값이 바뀐다)
 for f in .claude/hooks/pre-tool-guard.sh .claude/skills/gx-verify/SKILL.md scripts/hook-tests.sh; do
   grep -qF 'GIT_INDEX_FILE' <(skill_contract_text "$f") || fail "지문 계산의 임시 인덱스 규약 누락: $f"
-  grep -qF 'rm -r --cached -q --ignore-unmatch .dev' <(skill_contract_text "$f") || fail "지문 계산의 .dev 제외 규약 누락: $f"
+  grep -qF 'rm -r --cached -q --ignore-unmatch' <(skill_contract_text "$f") || fail "지문 계산의 기록 폴더 제외 규약 누락: $f"
   grep -qF 'write-tree' <(skill_contract_text "$f") || fail "지문 계산의 트리 해시 규약 누락: $f"
 done
 [ "$FAIL" -eq 0 ] && ok "상태 기록·훅·커밋 인덱스·PR HEAD의 지문 계약 확인"
@@ -303,12 +303,14 @@ grep -qF "'force-push '" scripts/gx-git-target.py || fail "스캐너 force-push 
 
 echo "[17/27] SVN .dev/.active 포인터 계약"
 grep -qF '.dev/.active' .claude/skills/gx-tdd/SKILL.md || fail "svn .dev/.active producer 누락: gx-tdd/SKILL.md"
-for f in .claude/hooks/pre-tool-guard.sh .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-verify/SKILL.md; do
+for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-verify/SKILL.md; do
   grep -qF '.dev/.active' "$f" || fail "svn .dev/.active consumer 누락: $f"
 done
+# 훅과 route helper는 기록 폴더 이름을 직접 쓰지 않고 기록 폴더 목록(새 dev/, 옛 .dev/)에서 .active를 찾는다.
+grep -qF '$record_name/.active' .claude/hooks/pre-tool-guard.sh || fail "svn .active consumer 누락: .claude/hooks/pre-tool-guard.sh"
 grep -q 'ACTIVE_SLUG' .claude/hooks/pre-tool-guard.sh || fail "훅 ACTIVE_SLUG 해석 누락"
 # gx-work route helper도 SVN 활성 작업을 .dev/.active로 읽는다 — 해석이 훅·capture와 어긋나면 잠금 검사를 놓친다.
-grep -qF '".active"' scripts/gx-work.py || fail "svn .dev/.active consumer 누락: scripts/gx-work.py"
+grep -qF 'records.ACTIVE' scripts/gx-work.py || fail "svn .active consumer 누락: scripts/gx-work.py"
 [ "$FAIL" -eq 0 ] && ok "SVN .dev/.active producer·consumer·폴백 확인"
 
 echo "[18/27] 엣지케이스 조사 스킬 교체 + humanizer P1 커버리지"

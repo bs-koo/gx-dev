@@ -79,13 +79,12 @@ CURRENT_GUIDES = (
     SKILLS / "gx-verify/references/project-types.md",
     SKILLS / "gx-verify/references/project-type-hints.md",
     *sorted((SKILLS / "gx-edge-cases").rglob("*.md")),
-    *sorted((SKILLS / "gx-visualize").rglob("*.md")),
     *sorted((ROOT / "agents").glob("*.md")),
     ROOT / ".claude/rules/skill-routing.md",
     ROOT / "README.md", ROOT / "index.html",
     *(ROOT / "docs" / name for name in (
         "guide.md", "codex-guide.md", "onboarding-guide.md", "prompt-examples.md", "tdd-guide.md",
-        "test-harness-guide.md", "gx-visualize-guide.md", "design-decisions.md")),
+        "test-harness-guide.md", "design-decisions.md")),
 )
 
 

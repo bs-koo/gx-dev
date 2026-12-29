@@ -30,7 +30,6 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 | 구현한 변경에서 놓친 예외·경계값 | gx-edge-cases |
 | 저장소 밖 자료 조사·기술 비교 | gx-research |
 | 프로젝트 전반의 기술 부채·의존성 진단 | gx-tech-debt |
-| 구조·흐름 그림, 이미 만든 변경의 영향 그림 | gx-visualize. 이미 만든 변경의 영향은 `impact` 뷰다 |
 | 글의 AI 티 빼기, 문장 다듬기 | gx-humanizer |
 | 완료 검증, 커밋, PR | 요청한 것만 gx-verify, gx-commit, gx-pull-request로 넘긴다. 커밋과 PR 둘 다면 커밋이 성공한 뒤 PR |
 | 설정 확인·변경, PR 알림 연결 | [설정](references/settings.md)을 따른다 |

@@ -803,7 +803,6 @@
       <div class="usage-row"><span class="usage-say">"구현이 끝났어. 빠진 엣지케이스를 조사해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-edge-cases</span></div>
       <div class="usage-row"><span class="usage-say">"문장을 자연스럽게 교정해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-humanizer</span></div>
       <div class="usage-row"><span class="usage-say">"기술 부채의 우선순위를 분석해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-tech-debt</span></div>
-      <div class="usage-row"><span class="usage-say">"요구사항과 변경 영향을 시각화해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-visualize</span></div>
     </div>
     </details>
   </div>
@@ -847,7 +846,7 @@
     <div class="section-head">
       <p class="eyebrow">스킬 상세</p>
       <h2 class="display-lg">개발 업무별 전문 스킬</h2>
-      <p>문서·분석, 개발·검증, 결과 정리와 공유를 담당하는 12개 전문 스킬을 제공합니다. <code>gx-work</code>로 필요한 스킬을 연결하거나 개별 스킬을 직접 호출할 수 있습니다.</p>
+      <p>문서·분석, 개발·검증, 결과 정리와 공유를 담당하는 11개 전문 스킬을 제공합니다. <code>gx-work</code>로 필요한 스킬을 연결하거나 개별 스킬을 직접 호출할 수 있습니다.</p>
     </div>
 
     <!-- context -->
@@ -1008,35 +1007,6 @@
         </div>
       </div>
     </div>
-
-    <!-- visualize feature -->
-    <div class="feature" style="margin-top:72px; margin-bottom:0;">
-      <div class="feature-text">
-        <span class="badge badge-coral">요구사항과 구조 시각화</span>
-        <h3 class="display-sm">gx-visualize · 구조·흐름 시각화</h3>
-        <p>요구사항·진행 상태·변경 영향·서비스 구조를 근거와 연결된 한국어 HTML로 시각화합니다. 작업 산출물과 코드 위치를 함께 확인할 때 사용합니다.</p>
-        <ul class="feature-list">
-          <li><strong>trace · progress</strong> — 요구사항 연결과 작업 진행·검증 상태</li>
-          <li><strong>impact · service</strong> — 변경 영향과 화면·API·서비스·데이터의 연결</li>
-          <li><strong>코드 근거</strong> — 구조도에 관련 <code>file:line</code> 위치 표시</li>
-          <li><strong>출력 경로</strong> — 작업별 결과는 <code>.dev/{branch-slug}/visual/</code>, 도메인 구조는 <code>.dev/architecture/</code></li>
-          <li><strong>분석 범위</strong> — 작업 산출물과 코드의 정적 근거를 사용하며 운영 인프라 탐색은 제외</li>
-        </ul>
-        <p><a href="https://github.com/bs-koo/oh-my-gx/blob/main/docs/gx-visualize-guide.md">시각화 사용 가이드</a>에서 뷰별 출력과 검증 기준을 확인하세요.</p>
-      </div>
-      <div class="feature-art">
-        <div class="code-window" role="img" aria-label="gx-visualize 한국어 출력 흐름 예시">
-          <div class="code-chrome"><span class="code-dot r"></span><span class="code-dot y"></span><span class="code-dot g"></span><span class="code-title">gx-visualize impact</span></div>
-          <div class="code-body">
-<span class="ln"><span class="c-cmd">&gt;</span> 변경 영향도를 시각화해줘</span>
-<span class="ln">  <span class="c-str">→ impact.json</span> <span class="c-dim">구조와 근거</span></span>
-<span class="ln">  <span class="c-str">→ impact.html</span> <span class="c-dim">한국어 시각화</span></span>
-<span class="ln">  <span class="c-str">→ impact.receipt.json</span></span>
-<span class="ln">    <span class="c-dim">출력 검증 결과</span></span>
-          </div>
-        </div>
-      </div>
-    </div>
   </div>
 </section>
 
@@ -1170,7 +1140,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
 
       <div class="rk">스킬 인식·로드</div>
       <div>지원</div>
-      <div class="hl">12개 스킬 배포 · 새 세션에서 로드 상태 확인</div>
+      <div class="hl">11개 스킬 배포 · 새 세션에서 로드 상태 확인</div>
 
       <div class="rk">설정 준비</div>
       <div>지원</div>
