@@ -5,7 +5,7 @@
 # 검사 항목:
 #  1. 버전 4중 일치 (.claude-plugin/plugin.json / marketplace.json / .codex-plugin/plugin.json / CHANGELOG) + 태그 이후 변경 시 버전 상승
 #  2. 서브에이전트 도구명 Task 통일 (Agent( 호출 문법·allowed-tools Agent 선언 금지)
-#  3. 구현 역할 정리 범위·리뷰 판정 블록 (implementer 정리 금지 목록, reviewer verdict 블록, 삭제한 RGR 단독 스킬·역할 잔존 금지)
+#  3. 구현 역할 정리 범위·역할 보고 계약 (implementer 정리 금지 목록·실패 미확인·git 상태 금지, reviewer 보고 파일, 삭제한 RGR 단독 스킬·역할 잔존 금지)
 #  4. verify 상태·지문 기록, 스테이징·HEAD 소비 경로와 훅 계산 규약
 #  5. 디스패치 이름 ↔ agents/ 정의 대조
 #  6. 셸 스크립트 CRLF 금지
@@ -50,8 +50,6 @@ skill_contract_text() {
     printf '%s\n' "$TDD_SKILL_TEXT"
   elif [ "$1" = .claude/skills/gx-verify/SKILL.md ]; then
     cat "$1" .claude/skills/gx-verify/references/fingerprint.md
-  elif [ "$1" = .claude/skills/gx-setup/SKILL.md ]; then
-    cat "$1" .claude/skills/gx-setup/references/{project-type-registration,authentication-git,authentication-svn,google-chat}.md
   elif [ "$1" = .claude/skills/gx-humanizer/SKILL.md ]; then
     cat "$1" .claude/skills/gx-humanizer/references/{quick-ko,quick-en,strict,voice}.md
   else
@@ -116,24 +114,25 @@ else
   ok "allowed-tools Agent 선언 없음"
 fi
 
-echo "[3/27] 구현 역할 정리 범위·리뷰 판정 블록"
+echo "[3/27] 구현 역할 정리 범위·역할 보고 계약"
 # REFACTOR 금지 목록은 구현 역할(implementer) 한 곳에 둔다. 단독 RGR 스킬과 전용 역할은 v4.1.0에서 삭제했다.
 for item in "동작 변경" "새 기능 추가" "에러 핸들링" "성능 최적화" "인터페이스 시그니처 변경"; do
   grep -q "$item" agents/implementer.md || fail "정리 금지 항목 '$item' 누락: agents/implementer.md"
 done
 grep -q "프로젝트 루트" agents/red-writer.md || fail "프로젝트 루트 전달 누락: agents/red-writer.md"
 grep -q "프로젝트 루트" agents/implementer.md || fail "프로젝트 루트 전달 누락: agents/implementer.md"
-grep -q "spec_verdict" agents/reviewer.md \
-  || fail "spec_verdict 블록 정의(producer) 누락: agents/reviewer.md"
-grep -q "quality_verdict" agents/reviewer.md \
-  || fail "quality_verdict 블록 정의(producer) 누락: agents/reviewer.md"
+# 읽는 곳이 없던 기계 판정 블록(spec_verdict·quality_verdict)은 v4.2.0에서 없앴다. 판정은 산문의 Part 1·Part 2 판정으로 읽는다.
+grep -q "보고 파일" agents/reviewer.md || fail "보고 파일 경로 입력 누락: agents/reviewer.md"
+if grep -q "spec_verdict" agents/reviewer.md; then fail "삭제한 기계 판정 블록 잔존: agents/reviewer.md"; fi
+grep -q "실패 미확인" agents/implementer.md || fail "실패 미확인 보고 누락: agents/implementer.md"
+grep -q "git 상태" agents/implementer.md || fail "git 상태 변경 금지 누락: agents/implementer.md"
 for d in gx-red gx-green gx-refactor; do
   [ ! -e ".claude/skills/$d" ] || fail "삭제한 단독 RGR 스킬 잔존: .claude/skills/$d"
 done
 for a in coder qa-manager hacker simplifier product-owner test-architect green-coder refactor-coder; do
   [ ! -e "agents/$a.md" ] || fail "삭제한 역할 정의 잔존: agents/$a.md"
 done
-[ "$FAIL" -eq 0 ] && ok "정리 금지 목록, 프로젝트 루트 전달, reviewer verdict 블록, 삭제한 RGR 스킬·역할 부재"
+[ "$FAIL" -eq 0 ] && ok "정리 금지 목록, 프로젝트 루트 전달, 역할 보고 계약, 삭제한 RGR 스킬·역할 부재"
 
 echo "[4/27] verify 게이트 판별식 키 존재"
 for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-tdd/SKILL.md; do
@@ -256,8 +255,8 @@ echo "[13/27] 모델 프로파일 선택 제거 확인"
 # v4.0.0에서 표준/에코 선택을 없앴다. 설정 키·디스패치 오버라이드·setup 질문이 되살아나면 실패한다.
 grep -q '"modelProfile"' .claude/config.json && fail "config.json에 modelProfile 키가 남아 있음"
 grep -qE 'model: "sonnet"|modelProfile' .claude/skills/gx-tdd/SKILL.md && fail "gx-tdd에 모델 프로파일 규칙이 남아 있음"
-grep -qF 'label: "에코"' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) && fail "gx-setup에 모델 프로파일 질문이 남아 있음"
-[ "$FAIL" -eq 0 ] && ok "config 키·gx-tdd 규칙·setup 질문 없음 확인"
+[ ! -e .claude/skills/gx-setup ] || fail "v4.2.0에서 없앤 gx-setup 스킬 잔존"
+[ "$FAIL" -eq 0 ] && ok "config 키·gx-tdd 규칙 없음, gx-setup 스킬 부재 확인"
 
 echo "[14/27] 번들 경로 규약(상대경로) + config 부트스트랩"
 # 하네스 중립 규약: 번들 파일은 그 지시가 적힌 파일 기준 상대경로로 읽는다.
@@ -273,8 +272,8 @@ fi
 for f in .claude/skills/gx-lens/SKILL.md; do
   grep -q '상대경로' "$f" || fail "번들 경로 규약(상대경로) 설명 누락: $f"
 done
-grep -qF 'Read("references/config.template.json")' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) \
-  || fail "gx-setup config.json 번들 템플릿 생성 단계 누락"
+[ -f .claude/skills/gx-work/references/config.template.json ] || fail "설정 템플릿 없음: gx-work/references/config.template.json"
+grep -q 'codex-project-config.py' .claude/skills/gx-work/references/settings.md || fail "설정 변경 helper 안내 누락: gx-work/references/settings.md"
 # 상대경로가 실제 파일을 가리키는지 (오타·파일 이동 방어 — 절대경로 조립을 버린 대가로 필수)
 while IFS=: read -r f ref; do
   [ -z "$ref" ] && continue
@@ -323,15 +322,17 @@ done
 [ "$FAIL" -eq 0 ] && ok "gx-edge-cases 진입점과 humanizer P1(E2/E5/E6) 확인"
 
 echo "[19/27] 언어 중립화(projectTypes SSOT) 계약 정합"
-# --- PR1: config 신규 필드 + gx-verify 일반화 + 카탈로그 + gx-setup 등록 단계 ---
+# --- PR1: config 신규 필드 + gx-verify 일반화 + 카탈로그 + 타입 형식 문서 ---
 grep -q '"warningPattern"' .claude/config.json && fail "읽는 곳 없는 warningPattern이 템플릿에 남아 있음"
 grep -q '"artifacts"' .claude/config.json || fail "config 템플릿에 artifacts 필드 누락"
-CATALOG=.claude/skills/gx-setup/references/project-type-hints.md
+CATALOG=.claude/skills/gx-verify/references/project-type-hints.md
 [ -f "$CATALOG" ] || fail "힌트 카탈로그 없음: $CATALOG"
 grep -q 'java-spring' "$CATALOG" || fail "카탈로그-템플릿 정합: 기본 타입(java-spring) 행 부재"
 grep -q 'SSOT가 아니다' "$CATALOG" || fail "카탈로그 SSOT 아님 명시 문구 부재"
-grep -q '프로젝트 타입 등록' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) || fail "gx-setup 프로젝트 타입 등록 단계 누락"
-grep -q 'java 계열' <(skill_contract_text .claude/skills/gx-setup/SKILL.md) || fail "gx-setup JDK 조건화 누락"
+TYPES_DOC=.claude/skills/gx-verify/references/project-types.md
+[ -f "$TYPES_DOC" ] || fail "프로젝트 타입 형식 문서 없음: $TYPES_DOC"
+grep -q 'references/project-types.md' .claude/skills/gx-verify/SKILL.md || fail "gx-verify가 타입 형식 문서를 가리키지 않음"
+grep -q '전체 배열을 보낸다' "$TYPES_DOC" || fail "타입 형식 문서에 배열 교체 규칙 누락"
 # --- PR2: allowed-tools ---
 for f in .claude/skills/gx-tdd/SKILL.md; do
   grep -qF 'Bash(make *)' "$f" || fail "allowed-tools 대표 도구(make) 누락: $f"
@@ -362,13 +363,10 @@ done
 grep -q 'Anti-Pattern 6' .claude/skills/gx-tdd/references/testing-anti-patterns.md   || fail "UI 안티패턴 섹션 누락: testing-anti-patterns.md"
 [ "$FAIL" -eq 0 ] && ok "참조 파일·셀렉터 2중 동기·UI 안티패턴 확인"
 echo "[22/27] 하네스·복수 타입 검증 계약"
-GXSETUP=.claude/skills/gx-setup/SKILL.md
-CATALOG2=.claude/skills/gx-setup/references/project-type-hints.md
-# G1: 등록한 명령을 실제 실행해 하네스 상태를 확인 (기존 등록 유지 경로 포함)
-grep -q '하네스 확인' <(skill_contract_text "$GXSETUP") || fail "gx-setup 하네스 확인 단계 누락 (등록 명령 미실행)"
-grep -q '기존 등록 유지' <(skill_contract_text "$GXSETUP") || fail "gx-setup 기존 등록 경로에도 하네스 확인 적용 누락"
-# G2: 모노레포 복합 타입 선택지 (주 타입 하나만 고르면 나머지 레이어가 영구 미검증)
-grep -q '복합 타입' <(skill_contract_text "$GXSETUP") || fail "gx-setup 복합 타입(모노레포) 선택지 누락"
+CATALOG2=.claude/skills/gx-verify/references/project-type-hints.md
+# G1(등록 시 하네스 실행 확인)은 gx-setup과 함께 v4.2.0에서 없앴다. 명령이 실제로 도는지는 gx-verify가 검증 때 확인한다.
+# G2: 모노레포 복합 타입 (주 타입 하나만 등록하면 나머지 레이어가 영구 미검증)
+grep -q '복합 명령' "$TYPES_DOC" || fail "타입 형식 문서에 복합 타입(모노레포) 안내 누락"
 grep -q '복합 타입' "$CATALOG2" || fail "힌트 카탈로그 복합 타입 안내 누락"
 # G3: 프론트 테스트 러너 힌트 (node의 npm test 기본값은 프론트에서 대개 부재)
 grep -q 'vitest' "$CATALOG2" || fail "힌트 카탈로그 프론트 러너(vitest) 행 누락"

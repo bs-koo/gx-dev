@@ -1,5 +1,7 @@
-"""gx-setup이 설정 필드(베이스 브랜치·기본값)와 등록 직후 감지 확인을 실제 계약대로 안내하고,
-쓰는 시점에 설정을 채우는 config helper가 사용자 값을 지키는지 검사한다."""
+"""gx-setup 스킬 없이(v4.2.0에서 제거) 설정이 쓰는 스킬에서 채워지는 계약을 검사한다.
+
+설정 템플릿·타입 형식·알림 연결 문서가 쓰는 스킬 쪽에 있고, config helper가 사용자 값을 지키며,
+문서에 적힌 타입 감지 확인 명령이 실제 CLI와 맞는지 본다."""
 import json
 import os
 from pathlib import Path
@@ -12,9 +14,12 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SETUP = ROOT / ".claude/skills/gx-setup"
-TEMPLATE = SETUP / "references/config.template.json"
-DEV_IGNORE = ROOT / ".claude/skills/gx-work/references/dev-ignore-check.md"
+SKILLS = ROOT / ".claude/skills"
+TEMPLATE = SKILLS / "gx-work/references/config.template.json"
+SETTINGS = SKILLS / "gx-work/references/settings.md"
+PROJECT_TYPES = SKILLS / "gx-verify/references/project-types.md"
+CHAT = SKILLS / "gx-pull-request/references/google-chat.md"
+DEV_IGNORE = SKILLS / "gx-work/references/dev-ignore-check.md"
 CONFIG_HELPER = ROOT / "scripts/codex-project-config.py"
 
 
@@ -41,30 +46,36 @@ class ConfigDefaultsTests(unittest.TestCase):
         self.assertEqual(config, json.loads(read(ROOT / ".claude/config.json")))
 
 
-class SetupContractTests(unittest.TestCase):
-    def setUp(self):
-        self.skill = read(SETUP / "SKILL.md")
+class SettingsWithoutSetupSkillTests(unittest.TestCase):
+    def test_setup_skill_is_gone_and_settings_live_with_the_skills_that_use_them(self):
+        self.assertFalse((SKILLS / "gx-setup").exists(), "v4.2.0에서 없앤 gx-setup 스킬 잔존")
+        for path in (TEMPLATE, SETTINGS, PROJECT_TYPES, CHAT, SKILLS / "gx-verify/references/project-type-hints.md"):
+            with self.subTest(path=path.name):
+                self.assertTrue(path.is_file(), f"쓰는 스킬 쪽 문서 누락: {path}")
+        work = read(SKILLS / "gx-work/SKILL.md")
+        self.assertIn("references/settings.md", work)
+        self.assertNotIn("gx-setup", work)
+        settings = read(SETTINGS)
+        for contract in ("codex-project-config.py", "--updates -", "config.template.json",
+                         "project-types.md", "google-chat.md"):
+            with self.subTest(contract=contract):
+                self.assertIn(contract, settings)
+        # 미리 채우게 하지 않는다: 값이 없으면 쓰는 스킬이 그때 저장한다.
+        self.assertRegex(settings, r"미리[^.\n]*(필요|않)")
 
-    def test_base_branch_is_asked_once_only_when_main_and_develop_coexist(self):
-        step = self.skill.split("### 3.6단계", 1)[1].split("\n### ", 1)[0]
-        self.assertIn('Read("references/base-branch.md")', step)
-        reference = read(SETUP / "references/base-branch.md")
-        for contract in ("`main`과 `develop`이 **함께** 있을 때만", "conventions.baseBranch",
-                         '{"conventions":{"baseBranch":"{선택}"}}', "매번 묻기", "기존 설정 유지"):
-            self.assertIn(contract, reference)
-
-    def test_skipped_chat_writes_nothing_and_setup_remains_the_way_to_change_it(self):
-        chat = read(SETUP / "references/google-chat.md")
+    def test_chat_is_connected_from_pull_request_and_skipping_writes_nothing(self):
+        chat = read(CHAT)
         skip = chat.split('- "건너뛰기" →', 1)[1].split("\n", 1)[0]
         self.assertIn("config를 바꾸지 않고", skip)
-        self.assertIn("/gx-setup 재실행", skip)
+        self.assertNotIn("gx-setup", chat)
         self.assertNotIn("declined", chat)
+        self.assertIn("references/google-chat.md", read(SKILLS / "gx-pull-request/SKILL.md"))
         ignore = read(DEV_IGNORE)
         self.assertIn('`devSharing`을 `"ignore"`로 기록', ignore)
-        self.assertIn("바꾸려면 /gx-setup을 다시 실행하세요", ignore)
+        self.assertNotIn("gx-setup", ignore)
         first = ignore.split("## 1.", 1)[1].split("## 2.", 1)[0]
         self.assertIn('`"ignore"`', first)
-        self.assertIn("gx-setup이 실행하는 것이 아니면 묻지 않고", first)
+        self.assertIn("묻지 않고", first)
 
 
 class ConfigOnDemandTests(unittest.TestCase):
@@ -123,8 +134,8 @@ class ConfigOnDemandTests(unittest.TestCase):
                                capture_output=True, text=True, encoding="utf-8", timeout=30).stdout
         self.assertIn("Arrays and other values are replaced as a whole", usage)
         self.assertIn("--missing-only", usage)
-        self.assertIn("배열과 그 밖의 값은 통째로 바뀌므로", read(SETUP / "SKILL.md"))
-        self.assertIn("전체 배열을 보낸다", read(SETUP / "references/project-type-registration.md"))
+        self.assertIn("배열과 그 밖의 값은 통째로 바뀌므로", read(SETTINGS))
+        self.assertIn("전체 배열을 보낸다", read(PROJECT_TYPES))
 
     def test_missing_only_keeps_set_values_and_fills_only_unset_paths(self):
         # gx-verify·gx-pull-request는 --missing-only로 사용자가 정한 값을 덮어쓰지 않는다.
@@ -160,7 +171,7 @@ class ConfigOnDemandTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(self.config.read_text(encoding="utf-8")),
                          {"conventions": {"baseBranch": "develop"}})
-        # gx-setup이 템플릿으로 만든 config의 빈 문자열은 미설정 자리표시자라 채우고, 채워진 값은 둔다.
+        # 템플릿으로 만든 config의 빈 문자열은 미설정 자리표시자라 채우고, 채워진 값은 둔다.
         self.config.unlink()
         self.assertEqual(self.save({"vcs": "git"}, "--template", str(TEMPLATE)).returncode, 0)
         result = self.save({"conventions": {"baseBranch": "develop"},
@@ -216,10 +227,10 @@ class ConfigOnDemandTests(unittest.TestCase):
 
 
 class DetectionCheckTests(unittest.TestCase):
-    """F2: 등록 직후 감지 확인 문서의 helper 호출이 실제 CLI와 맞는지 실제 저장소로 확인한다."""
+    """F2: 타입 형식 문서에 적힌 감지 확인 helper 호출이 실제 CLI와 맞는지 실제 저장소로 확인한다."""
 
     def command(self):
-        registration = read(SETUP / "references/project-type-registration.md")
+        registration = read(PROJECT_TYPES)
         found = re.search(r'`python "<GX_PLUGIN_ROOT>/scripts/gx-test-plan\.py" (plan [^`]+)`', registration)
         self.assertIsNotNone(found, "등록 직후 감지 확인 명령 누락")
         return found[1].replace('"<PROJECT_ROOT>"', "{root}").split()
@@ -254,6 +265,31 @@ class DetectionCheckTests(unittest.TestCase):
             missed = self.run_check(root)
             self.assertEqual(missed.returncode, 1)
             self.assertIn("no project types detected", missed.stderr)
+
+
+class WorkRoutingCoverageTests(unittest.TestCase):
+    """gx-work가 개발 말고도 요청 의도에 맞는 스킬로 연결하는지 지시문 수준에서 확인한다."""
+
+    def setUp(self):
+        self.work = read(SKILLS / "gx-work/SKILL.md")
+
+    def test_every_gx_skill_is_reachable_from_the_work_entry(self):
+        names = sorted(path.name for path in SKILLS.iterdir()
+                       if path.name.startswith("gx-") and (path / "SKILL.md").is_file())
+        missing = [name for name in names if name != "gx-work" and name not in self.work]
+        self.assertEqual(missing, [], "gx-work 표에서 닿지 않는 스킬")
+
+    def test_multi_step_requests_are_chained_in_order_instead_of_jumping_to_development(self):
+        chain = next((line for line in self.work.splitlines() if "여러 단계" in line), "")
+        self.assertRegex(chain, r"순서대로")
+        self.assertRegex(chain, r"결과[^.\n]*(넘기|전달)")
+        self.assertNotIn("수정까지 요청했으면 첫 행으로 간다", self.work)
+        # 개발 인계 문자열은 다른 검사(test_gx_arch_pipeline·린트)가 그대로 찾는다.
+        self.assertIn('Skill("oh-my-gx:gx-tdd"', self.work)
+
+    def test_every_dispatch_passes_the_original_request(self):
+        self.assertRegex(self.work, r"요청 원문[^.\n]*넘긴다")
+        self.assertNotRegex(self.work, r'Skill\("oh-my-gx:gx-[a-z-]+"\)')
 
 
 if __name__ == "__main__":

@@ -453,7 +453,9 @@ class ArchifyCommandTests(unittest.TestCase):
 
             calls = [json.loads(line) for line in (work / "argv.log").read_text(encoding="utf-8").splitlines()]
             self.assertIn("--repo-root", calls[0])
-            self.assertEqual(str(project_root), calls[0][calls[0].index("--repo-root") + 1])
+            # Windows 실행기의 임시 폴더는 8.3 짧은 이름(RUNNER~1)으로 오고, 제품 코드는 긴 이름으로 풀어 넘긴다.
+            # 글자가 아니라 같은 폴더인지로 비교한다.
+            self.assertEqual(project_root.resolve(), Path(calls[0][calls[0].index("--repo-root") + 1]).resolve())
             self.assertIn("--repo-root", calls[1])
 
     @unittest.skipUnless(shutil.which("git"), "git not available on PATH")

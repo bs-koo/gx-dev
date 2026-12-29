@@ -43,7 +43,7 @@
 
 ### TDD 단계 요청과 검증 단독 호출
 
-RED·GREEN·REFACTOR는 gx-tdd가 한 흐름으로 진행한다. 일을 맡길 때는 `red-writer`(실패 테스트)·`implementer`(구현과 정리) 역할을 부르고, 완료 검증은 `gx-verify`를 Skill로 호출한다. 단계별 단독 스킬 `gx-red`·`gx-green`·`gx-refactor`는 v4.1.0에서 없앴다.
+RED·GREEN·REFACTOR는 gx-tdd가 한 흐름으로 진행한다. 서로 독립인 묶음을 맡길 때는 `implementer` 하나에 실패 테스트부터 구현·정리까지 맡기고(한 번에 하나), `red-writer`는 리뷰 반례 재현처럼 테스트를 쓰는 쪽이 구현을 보지 않아야 할 때만 부른다. 완료 검증은 `gx-verify`를 Skill로 호출한다. 단계별 단독 스킬 `gx-red`·`gx-green`·`gx-refactor`는 v4.1.0에서 없앴다.
 
 | 사용자 표현 | 호출 스킬 |
 |------------|----------|

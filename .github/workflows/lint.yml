@@ -62,8 +62,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_gx_lens*.py" -v
       - name: 영향 범위 테스트 선택
         run: python -m unittest discover -s tests -p "test_gx_test_plan.py" -v
-      - name: gx-setup 설정 계약
-        run: python -m unittest discover -s tests -p "test_gx_setup_contract.py" -v
+      - name: 설정 계약(쓰는 시점 저장)·gx-work 연결 범위
+        run: python -m unittest discover -s tests -p "test_gx_config_contract.py" -v
       # 아래 시각화 검사는 Windows에서도 돈다. npx.CMD 해석, 경로 구분자, LOCALAPPDATA 임시 폴더처럼
       # Windows에서만 갈리는 경로가 있다(로컬 Windows 실측: 21개 파일 약 90초). 기능 그래프·뷰어 검사는 위
       # setup-node(22, 내장 WebSocket)의 node를 쓰고, 뷰어의 브라우저 검사는 러너에 설치된 Chrome을 쓴다(없으면 건너뜀).

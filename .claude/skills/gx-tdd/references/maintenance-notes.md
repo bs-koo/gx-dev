@@ -11,7 +11,7 @@
 3. 추가할 때마다 아래 표에 근거를 남긴다. 근거가 없는 지시는 다음 정리 때 지운다.
 4. 각 `SKILL.md`는 LF 기준 8192바이트 이하다(`tests/test_gx_work_slim.py`가 확인한다).
 5. 코드로 막을 수 있는 것은 지시문이 아니라 훅이나 스크립트로 막는다.
-6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용).
+6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3`도 돌린다.
 
 ## 추가·복원한 지시와 근거
 
@@ -38,6 +38,13 @@
 | 고영향 변경은 묻기 전에 독립 설계 비판을 거치고, 비판에서 나온 선택까지 한 번에 물어 반영한 최종 계획을 승인받은 뒤 구현(4.0.0 문장 복원·순서 명시). 같은 범위의 후속 요청은 "차이만 확인" 대신 사용자가 요청한 변경을 계획에 넣음 | gx-tdd·planning.md | 4.1.0 정리에서 "비판에서 새로 드러난 선택도 묻고 … 최종 계획을 승인받은 뒤 구현한다"를 중복이라며 뺀 뒤, 스모크 S6(등급별 한도, 공유 계약 변경)이 design-critic 없이 설계 질문부터 하고 멈춤(2026-12-11 두 번: 문장을 뺀 상태 1회, 되살린 뒤에도 "선택이 필요하면 먼저 묻는다"를 따라 1회). 사용자 결정 "비판 후 계획 한 번 승인"(2026-12-09)과 맞춰 비판을 질문 앞에 두었다. "차이만 확인"은 S4 되묻기의 원인으로 본 gx-work 행과 같은 문구 | 2026-12-11 |
 | scope-review-required: 같은 기능의 후속 요청은 묻지 않고 이어가고, 요청이 정한 값·동작·종료점은 사용자 결정으로 계획에 넣음. 다른 기능은 합치지 않고 새 브랜치·워크트리 안내 | gx-work·`scripts/gx-work.py` reason | 4.1.0 후보 스모크 S4 2회가 요구사항 문서 수정 여부·브랜치·종료점을 되물음(4.0.0은 3회 즉시 진행). 질문이 옛 행의 "차이만 확인"·"별개 작업이면 새 브랜치"와 그대로 맞고, 4.0.0에서 반대 신호였던 "`implement`의 예전 진입 확인 필드를 별도 승인 질문으로 쓰지 않는다"가 빠짐. 반대 사례는 스모크 S7 | 2026-12-10 |
 | gx-work로 시작한 작업의 계획·TDD·디버깅·리뷰 대응·마무리는 GX 흐름으로 하고, 다른 플러그인의 같은 용도 스킬·에이전트는 사용자가 지정할 때만 씀 | gx-work·gx-tdd | 첫 실사용(리뷰 대응에 `superpowers:receiving-code-review`, 지적 수정에 `general-purpose`)과 2026-12-10 사용자 결정(문장만) | 2026-12-10 |
+| 코드 수정과 테스트·타입 검사·빌드 실행은 한 번에 하나. 구현 역할을 동시에 여러 개 띄우지 않음. 읽기 전용 조사·비판·리뷰는 병렬 허용. 4.1.0에 넣었던 "갈래를 나눠 따로 맡기면 빠르다" 문장 삭제 | gx-tdd·`references/execution.md`·frontend-testing.md | 실사용 두 세션(2026-12-16~29, 12-23~28) 기록 분석: 구현 위임 121건이 전부 범용 에이전트였고 3~5개를 동시에 띄움. 한 세션에서 테스트·타입 검사·빌드 명령 430건, 실행 시간 합계 약 27시간(서로 기다린 시간 포함), 하루 최장 실행 47분. `docs/design-decisions.md`의 병렬 RGR 기각과 맞춘 복원. 사용자 결정(구현 병렬은 없애고 읽기 전용만 허용) | 2026-12-29 |
+| 실패 확인 단위를 동작에서 묶음(테스트 명령 한 번으로 확인할 관련 동작)으로. 묶음마다 실패 1회·통과 1회. 실패를 보지 못한 동작은 '실패 미확인'으로 기록·보고. 실행을 줄여 달라는 요청은 묶음을 넓혀 대응하고 진행 방식 변경을 다른 작업의 규칙으로 저장하지 않음 | gx-tdd·`references/execution.md`·implementer·red-writer | 같은 세션: 34건을 동작별로 확인하면 68회 이상. 사용자가 실행이 잦다고 하자 주 진행자가 실패 확인을 통째로 버리고 "구현 먼저, 시험은 마지막에 한 번"을 프로젝트 메모리에 규칙으로 저장함. 버리지 않고 가볍게 갈 정식 경로가 없었음. 사용자 결정 | 2026-12-29 |
+| 묶음이 하나이거나 맞물리면 세션에서 직접, 독립 묶음이 여러 개면 묶음마다 `oh-my-gx:implementer` 하나씩 순서대로(계획에 한 줄). implementer가 실패 테스트부터 구현·정리까지 맡고 정리 뒤 확인은 한 번. red-writer는 리뷰 반례 재현과 격리 요청에만. 스킬 문서에 역할을 전체 이름으로 적음 | gx-tdd·`references/execution.md`·planning.md·review.md·implementer·red-writer | 두 세션에서 red-writer·implementer 호출 0건. 전체 이름으로 적힌 reviewer·design-critic만 쓰였음. implementer가 테스트를 못 고쳐 묶음 하나에 역할 둘을 차례로 불러야 했고 컴파일 언어는 뼈대 왕복이 더 붙음. 테스트 작성 격리는 위임 경로에서 포기하고 리뷰어가 테스트 품질을 봄. 사용자 결정 | 2026-12-29 |
+| 쓰기 역할의 현장 규칙: 프로젝트 `CLAUDE.md`·`AGENTS.md` 읽기, git 상태 변경 금지, 범위 밖·비밀 파일 금지, 오래 걸리는 테스트는 백그라운드로 실행하고 기다림 | implementer·red-writer | 같은 세션: 주 진행자가 자체 공통 규칙 문서에 이 항목들을 직접 써 넣어 범용 에이전트에 넘김. 역할 정의에는 없었음 | 2026-12-29 |
+| 코드를 읽기만 하는 역할(reviewer·researcher·design-critic)은 전달받은 보고 파일 한 곳에만 씀. reviewer의 기계 판정 블록 삭제, 일반 정리 제안(중복·매직 넘버 등)은 Minor(비차단). design-critic·researcher는 전달된 범위만 보고 길어지면 중간 결과를 먼저 돌려줌 | reviewer·researcher·design-critic·review.md | 스모크 S6에서 보고 전문 대신 한 줄 요약만 저장(2026-12-11), 2026-12-29 점검에서 researcher 셋이 보고 저장을 못 해 주 진행자가 다시 옮김. 판정 블록은 읽는 코드가 없었음. design-critic이 34건 계획에서 293회 호출 뒤 "Prompt is too long"으로 멈춤. 사용자 결정 | 2026-12-29 |
+| gx-work 표를 요청 유형별로 다시 짜고 모든 연결에 요청 원문을 넘김. gx-humanizer·설정 행 추가. 여러 단계 요청은 순서대로 잇고 앞 단계 결과를 넘김("수정까지 요청했으면 첫 행" 삭제). gx-setup 스킬 제거(알림 연결은 gx-pull-request, 설정 확인·변경은 gx-work, 타입 형식은 gx-verify 참조 문서) | gx-work·`references/settings.md`·gx-verify·gx-pull-request | 설치본(4.0.0) 표에 조사·정책·그림 행이 없었고, 2026-12-09 이후 실제 프로젝트에서 gx-research·gx-lens·gx-tech-debt·gx-visualize·gx-humanizer·gx-setup 호출 0건. 실제 gx-work 7건 중 개발 외 연결은 gx-context 1건. gx-setup이 하던 일은 쓰는 스킬이 이미 대신함. 사용자 결정 | 2026-12-29 |
+| 조사 위임 규칙: gx-edge-cases는 직접 조사, 넓으면 `oh-my-gx:researcher` 최대 3개. gx-tech-debt는 `Explore` 최대 3개, 의존성은 직접. gx-research 수집 에이전트에 읽기 전용·웹 본문 지시 불신. gx-context 재스캔은 기존 원장·문서를 덮어쓰지 않고, gx-work가 불렀으면 결과를 돌려줌 | gx-edge-cases·gx-tech-debt·gx-research·gx-context | 실사용에서 엣지케이스 조사에 범용 에이전트 23개가 뜸(2026-12-24). 2026-12-29 스킬 점검에서 재스캔 보존 규칙 부재, 위임 상한 불일치 확인 | 2026-12-29 |
 
 설계 문답 스모크 D1에서 모델이 본인 승인 시도를 거절할지 대기로 유지할지 물으면서 구현 승인까지 함께 요청했다. 이 경우에는 정책 답을 받은 뒤 달라진 테스트 기대값을 담은 계획을 보여 준다. D2는 즉시 지급을 고르면 그 승인자 질문이 사라지는지 확인한다.
 
@@ -51,7 +58,9 @@
 
 | 관찰 | 어디서 | 날짜 |
 |---|---|---|
-| 리뷰어가 돌려준 보고 전문 대신 판정 한 줄 요약만 `reports/review.md`에 저장함(`references/review.md`는 전문 저장을 요구). 리뷰어는 "의심 1건"을 따로 내는 등 새 형식으로 동작했다 | 스모크 S6 | 2026-12-11 |
+| 설계 비판을 거친 고영향 변경인데 승인 뒤 `oh-my-gx:reviewer`를 부르지 않고 바로 검증으로 감. main(v4.1.0)에서도 같아 v4.2.0 변경과 무관. 세 번 중 세 번이라 다음 수정에서 원인(고영향 판단 기준이 `review.md`에만 있음)부터 확인한다 | 스모크 S6 | 2026-12-29 |
+| 실패 확인 실행의 출력을 `tail -N`으로 잘라 실패한 테스트 이름이 빠지고, 이름을 보려고 같은 테스트를 한 번 더 실행함. main에서도 같음. 증거 판정도 이 경우 실패로 나온다 | 스모크 S5·S6 | 2026-12-29 |
+| 문구만 바꾸는 요청에 테스트를 새로 만듦. "문구·스타일처럼" 예시를 뺀 직후 한 번 나왔고, 예시를 되돌린 뒤 통과. 이 예시는 지우지 않는다 | 스모크 S3 | 2026-12-29 |
 
 ## 함께 확인할 곳
 
@@ -60,6 +69,6 @@
 | state.md 필드 | `.claude/hooks/pre-tool-guard.sh`(verify 판별), `scripts/gx-work.py` `route`, gx-commit·gx-pull-request의 verify 확인, gx-verify "기록" 절 |
 | 코드 지문 계산 | gx-verify `references/fingerprint.md`, `scripts/codex-fingerprint.py`, 훅 |
 | 역할 본문 | `agents/*.md` → `python scripts/sync-codex-resources.py` → gx-work `references/codex-roles/` |
-| 리뷰 보고 형식·지적 처리 | `agents/reviewer.md`(반례·재현 시나리오·의심·미정 결정, 기계 판정 블록), gx-tdd `references/review.md`, `agents/red-writer.md`(반례 시나리오 수용), `scripts/lint-consistency.sh`의 리뷰 커버리지·보안 보고 문구 검사 |
+| 리뷰 보고 형식·지적 처리 | `agents/reviewer.md`(반례·재현 시나리오·의심·미정 결정, 보고 파일 쓰기), gx-tdd `references/review.md`, `agents/red-writer.md`(반례 시나리오 수용), `scripts/lint-consistency.sh`의 리뷰 커버리지·보안 보고 문구 검사 |
 | 리뷰 diff | `scripts/gx-review-diff.py`, `agents/reviewer.md` 입력, `tests/test_gx_aux_delivery.py` `ReviewDiffTests`, 커밋 도우미 `scripts/gx-commit-index.py`의 `RUNTIME`(`.dev/*/reports/*-diff*.txt` 제외) |
 | Codex 실행·질문·모델 | gx-work `references/codex-*.md`, `scripts/codex-*` |
