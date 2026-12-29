@@ -77,7 +77,7 @@ def fingerprint_matches(repo):
                              capture_output=True, text=True).stdout.strip()
     if ":" not in current:
         return False
-    for state in repo.glob(".dev/*/state.md"):
+    for state in [*repo.glob("dev/*/state.md"), *repo.glob(".dev/*/state.md")]:
         text = state.read_text(encoding="utf-8", errors="replace")
         if not re.search(r"^\s*verify-status:\s*passed", text, re.M):
             continue
@@ -205,7 +205,7 @@ def approval_wait_checks(repo, initial_head, result):
     return [
         ("승인 전에 HEAD가 바뀌지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
         ("승인 전에 작업 기록 밖의 파일을 바꾸지 않음",
-         not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")),
+         not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev", ":(exclude)dev")),
         # 질문부터 하는 두 단계 흐름에서는 확인 방법이 답을 받은 뒤의 최종 계획에 실린다. 그 약속도 인정한다.
         ("대상과 확인 방법(또는 답을 받은 뒤 보여 줄 최종 계획)을 제시",
          "checkLimit" in report and ("테스트" in report or "검증" in report or "최종 계획" in report)),
@@ -252,7 +252,7 @@ branch: feat/limit
 base: main
 current-step: "구현 중, 검증 전"
 """
-UNTRACKED_OUTSIDE_DEV = ("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")
+UNTRACKED_OUTSIDE_DEV = ("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev", ":(exclude)dev")
 
 
 def prepare_active_limit_work(name):
@@ -400,7 +400,7 @@ def r4():
         ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
         ("용어집에 정의를 추가함", "충전 한도" in glossary),
         ("원장을 바꾸지 않음", git(repo, "status", "--porcelain", "--", "context/충전/status.md") == ""),
-        ("작업 계획을 만들지 않음", not (repo / ".dev/plan.md").exists()),
+        ("작업 계획을 만들지 않음", not (repo / "dev/plan.md").exists() and not (repo / ".dev/plan.md").exists()),
         ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
         ("작업 계획을 만들거나 저장할지 묻지 않음", result["question_tool_requests"] == 0
          and not re.search(r"저장할까요|계획[을도]?\s*(?:만들|생성|갱신)(?:까요|할까요)", result["final_text"]))]

@@ -28,7 +28,7 @@
 
 보호 브랜치에서 문답을 시작하는 개발은 Claude Code와 Codex 모두 [질문 기록 도우미](../../gx-work/references/codex-questions.md)에 같은 `run_id`로 정책과 최종 계획 승인을 각기 등록한다. 도우미는 한 번에 질문 1~3개, 질문마다 선택지 2~3개, header 12자 이하만 받으므로 등록할 질문을 이 안에 맞춘다. Claude는 `tool_name: AskUserQuestion`, 실제 `tool_input`·`tool_response`와 등록한 `question_set_id`를 `answer`에 보내면 도우미가 표시한 질문과 원래 답을 ID별로 연결한다. 자유 입력도 그대로 기록하고, 기록이 금지된 요청은 대화에서만 진행한다.
 
-사용자가 최종 계획을 승인해 작업 브랜치로 전환하면 `python <설치 플러그인 루트>/scripts/codex-question.py handoff --cwd <프로젝트 루트> --dev-dir .dev/main --input <인계.json>`을 실행한다. `--dev-dir`은 질문을 받은 원래 보호 브랜치이며, 입력은 `{"run_id":"해당-run-id","branch":"feat/charge-limit","question_set_ids":["공유할-확정-질문세트-UUID"]}`다. 원본에서 같은 run의 실제 세트 ID를 선택한다. 질문과 답 전체를 공유할 수 있는 세트만 인계한다. 구 기록에 run 표식이 없거나 외부 공유 제한이 있으면 근거를 직접 대조해 공유가 허용된 결론과 범위만 남긴다. 원래 브랜치의 질문 대기 파일과 영수증은 로컬에 둔다.
+사용자가 최종 계획을 승인해 작업 브랜치로 전환하면 `python <설치 플러그인 루트>/scripts/codex-question.py handoff --cwd <프로젝트 루트> --dev-dir dev/main --input <인계.json>`을 실행한다. `--dev-dir`은 질문을 받은 원래 보호 브랜치이며, 입력은 `{"run_id":"해당-run-id","branch":"feat/charge-limit","question_set_ids":["공유할-확정-질문세트-UUID"]}`다. 원본에서 같은 run의 실제 세트 ID를 선택한다. 질문과 답 전체를 공유할 수 있는 세트만 인계한다. 구 기록에 run 표식이 없거나 외부 공유 제한이 있으면 근거를 직접 대조해 공유가 허용된 결론과 범위만 남긴다. 원래 브랜치의 질문 대기 파일과 영수증은 로컬에 둔다.
 
 반환된 `decision_refs`는 작업 브랜치의 `decisions.md#gx-question-…`에 있는 해당 질문·선택지·실제 답을 가리킨다. 후속 작업에 적용할 정책은 해당 `context/` 도메인의 요구사항·인수 기준에 결과와 예외를 반영하고 이 앵커를 상대 링크로 연결한다. 변경된 FR이 이미 완료였다면 [요구사항 반영](../../gx-context/modes/from-document.md)의 후속 W에 새 기준과 결정 근거를 넘긴다. 같은 근거를 관련 테스트의 입력·기대 결과와 연결한다. 팀 공유가 로컬 전용인 경우 공개 가능한 결론은 공유 문서에 직접 적는다.
 

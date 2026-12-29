@@ -302,9 +302,9 @@ grep -qF "'force-push '" scripts/gx-git-target.py || fail "스캐너 force-push 
 [ "$FAIL" -eq 0 ] && ok "force-push 훅 가드 확인"
 
 echo "[17/27] SVN .dev/.active 포인터 계약"
-grep -qF '.dev/.active' .claude/skills/gx-tdd/SKILL.md || fail "svn .dev/.active producer 누락: gx-tdd/SKILL.md"
+grep -qF 'dev/.active' .claude/skills/gx-tdd/SKILL.md || fail "svn dev/.active producer 누락: gx-tdd/SKILL.md"
 for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-verify/SKILL.md; do
-  grep -qF '.dev/.active' "$f" || fail "svn .dev/.active consumer 누락: $f"
+  grep -qF 'dev/.active' "$f" || fail "svn dev/.active consumer 누락: $f"
 done
 # 훅과 route helper는 기록 폴더 이름을 직접 쓰지 않고 기록 폴더 목록(새 dev/, 옛 .dev/)에서 .active를 찾는다.
 grep -qF '$record_name/.active' .claude/hooks/pre-tool-guard.sh || fail "svn .active consumer 누락: .claude/hooks/pre-tool-guard.sh"

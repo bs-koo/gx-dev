@@ -235,6 +235,27 @@ class SetupTests(RecordsCase):
         self.assertEqual(records.setup(self.root), [])
         self.assertEqual((self.root / ".gitignore").read_bytes(), first)
 
+    def test_setup_wins_over_earlier_rules_that_ignore_the_folder(self):
+        for earlier in ("dev/\n", "dev/*\n", "/dev\n", "dev\n"):
+            with self.subTest(rule=earlier.strip()):
+                (self.root / ".gitignore").write_text("node_modules/\n" + earlier, encoding="utf-8", newline="\n")
+                self.write("dev/feat-x/state.md", "pipeline: gx-tdd\n")
+                records.setup(self.root)
+                for path in ("dev/feat-x/state.md", "dev/feat-x/handoff.md", "dev/plan.md", "dev/README.md",
+                             "dev/done/feat-old.md"):
+                    self.assertFalse(self.ignored(path), path)
+                self.assertTrue(self.ignored("dev/feat-x/reports/review.md"))
+
+    def test_ignored_reports_a_later_rule_that_hides_the_records(self):
+        self.write("dev/feat-x/state.md", "pipeline: gx-tdd\n")
+        records.setup(self.root)
+        self.assertIsNone(records.ignored_by(self.root))
+        with open(self.root / ".gitignore", "a", encoding="utf-8", newline="\n") as stream:
+            stream.write("/dev/\n")
+        found = records.ignored_by(self.root)
+        self.assertIn(".gitignore", found)
+        self.assertIn("/dev/", found)
+
     def test_setup_moves_the_legacy_plan_into_the_new_folder(self):
         plan = "| ID | 작업 | 의존 | 작업 위치 | 상태 |\n|---|---|---|---|---|\n| W01 | 첫 작업 | - | - | 대기 |\n"
         self.write(".dev/plan.md", plan)

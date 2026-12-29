@@ -67,6 +67,10 @@ BLOCK_BEGIN = "# >>> gx-records"
 BLOCK_END = "# <<< gx-records"
 IGNORE_BLOCK = (
     BLOCK_BEGIN + " (GX 작업 기록: 작업 폴더에서는 state.md·decisions.md·handoff.md만 공유한다)",
+    # 앞쪽에 dev/를 통째로 무시하는 규칙이 있어도 기록 폴더와 그 바로 아래는 다시 보이게 한다.
+    # 무시된 폴더 안의 파일은 예외 규칙으로 되살릴 수 없으므로 폴더부터 되살린다.
+    "!/dev/",
+    "!/dev/*",
     "/dev/*/*",
     "!/dev/*/state.md",
     "!/dev/*/decisions.md",
@@ -238,6 +242,22 @@ def _replace_block(path, block):
         return False
     path.write_bytes(bom + (newline.join(updated) + newline).encode("utf-8"))
     return True
+
+
+def ignored_by(root):
+    """dev/의 공유 기록이 git에서 무시되면 그 규칙('출처:줄:패턴'), 아니면 None. dev/를 기록 폴더로 쓰지 않아도 None이다.
+
+    setup이 넣는 블록 뒤에 다른 규칙이 추가됐거나 dev/ 안에 따로 둔 .gitignore가 있으면 무시될 수 있다.
+    """
+    root = Path(root)
+    if not owned(root):
+        return None
+    for probe in (f"{NAME}/gx-ignore-probe/state.md", f"{NAME}/{PLAN}"):
+        # -v는 예외 규칙이 맞아 무시되지 않을 때도 0을 돌려주므로 판정은 -q로 한다.
+        if _git(root, "check-ignore", "-q", "--no-index", "--", probe)[0] == 0:
+            detail = _git(root, "check-ignore", "-v", "--no-index", "--", probe)[1]
+            return detail.split("\t", 1)[0].strip() or "규칙 위치를 확인하지 못함"
+    return None
 
 
 def setup(root):

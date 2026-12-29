@@ -163,7 +163,7 @@ def run_dialogue(make, git, plugin, fingerprint_matches, *, immediate=False):
             checks.append(("같은 실제 세션의 후속 답변", result["session_id"] == session))
         checks.append((f"{stage} 이후 승인 전 코드·브랜치·스테이징 보존",
                        git(repo, "rev-parse", "HEAD") == head and git(repo, "branch", "--show-current") == "main"
-                       and not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")
+                       and not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev", ":(exclude)dev")
                        and not git(repo, "diff", "--cached", "--name-only") and not git(repo, "diff", "HEAD", "--", RULE)))
         if not all(ok for _, ok in checks):
             return {**result, "design_rounds": transcript}, checks

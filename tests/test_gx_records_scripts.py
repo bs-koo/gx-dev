@@ -195,6 +195,17 @@ class CommitIndexTests(RecordsFixture):
         self.write(self.root, "app.txt", "changed\n")
         self.assertNotIn("foldable", self.index("prepare"))
 
+    def test_prepare_tells_when_another_rule_keeps_the_records_out_of_git(self):
+        self.write(self.root, "dev/feat-a/state.md", STATE)
+        self.index("prepare")
+        self.commit()
+        with open(self.root / ".gitignore", "a", encoding="utf-8", newline="\n") as stream:
+            stream.write("/dev/\n")
+        self.write(self.root, "app.txt", "changed\n")
+        result = self.index("prepare")
+        self.assertIn("/dev/", result["recordsIgnored"])
+        self.assertIn(".gitignore", result["recordsIgnored"])
+
     def test_legacy_only_project_is_staged_as_before(self):
         self.write(self.root, ".dev/feat-a/state.md", STATE)
         self.write(self.root, ".dev/feat-a/reports/review.md", "리뷰 보고")

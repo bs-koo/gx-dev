@@ -457,7 +457,7 @@ class F36LegacyExitTests(Project):
                     path.with_name("ralph.lock").write_text("runner", encoding="utf-8")
                 result = work.route(self.root, "implement", goal="새 기능")
                 self.assertEqual(result["action"], action)
-                for needle in ("새 브랜치", "워크트리", "/oh-my-gx:gx-work", "새 범위", "--slug", ".dev/.active"):
+                for needle in ("새 브랜치", "워크트리", "/oh-my-gx:gx-work", "새 범위", "--slug", "dev/.active"):
                     self.assertIn(needle, result["reason"])
                 # v4: 이유를 보여 주고 멈춘다. 워크트리는 사용자가 만들고 gx-work가 대신 만들지 않는다.
                 self.assertNotIn("gx-work가", result["reason"])

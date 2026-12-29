@@ -88,7 +88,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 ```
 
 - Checklist는 변경에 맞게 고친다. 테스트가 없는 변경이면 테스트 항목을 빼고, DB 변경이나 설정 변경이 있으면 그 항목을 넣는다.
-- gx-tdd 작업이면 state.md의 메모에서 확인한 것, 확인하지 못한 것, 기존 실패 테스트를 가져와 Checklist 위에 `## Audit Summary`로 적는다. 확인하지 못한 것을 빼지 않는다.
+- gx-tdd 작업이면 `handoff.md`와 state.md의 메모에서 확인한 것, 확인하지 못한 것, 기존 실패 테스트를 가져와 Checklist 위에 `## Audit Summary`로 적는다. 확인하지 못한 것을 빼지 않는다.
 - 업무 규칙이 바뀌면 Summary와 Audit Summary에 변경된 규칙·적용 범위, decisions/context의 근거 위치, 인수 확인 결과와 미확인 항목을 적는다. 규칙 변경이 없으면 이 항목을 생략한다.
 - `Co-Authored-By` 같은 꼬리표는 붙이지 않는다.
 

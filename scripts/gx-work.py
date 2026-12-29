@@ -33,7 +33,7 @@ NEW_SCOPE = ("기존 기록·질문·잠금은 그대로 두고 새 범위로 �
              "`git worktree add <경로> -b <새 브랜치> <베이스>`로 새 워크트리를 직접 만드세요. 그 위치에서 "
              "`/oh-my-gx:gx-work <새 목표>`로 "
              "새 브랜치·새 run-id로 시작합니다. SVN: 새 목표를 `--slug <새 slug>`로 시작합니다. 이 검사는 그 slug의 "
-             "기록에만 적용되고 gx-tdd가 `.dev/.active`를 새 slug로 바꿉니다.")
+             "기록에만 적용되고 gx-tdd가 `dev/.active`를 새 slug로 바꿉니다.")
 LEGACY_NOTE = " 같은 브랜치·slug에서 전환을 다시 요청하면 같은 판정으로 돌아옵니다. 구버전 PRD·AC·커밋은 근거 문서로만 연결합니다."
 SCOPE_REVIEW = ("요청 목표가 진행 중 작업의 목표와 다릅니다. 같은 기능의 후속 요청이면 이 브랜치에서 묻지 않고 이어갑니다. "
                 "다른 기능이면 " + NEW_SCOPE)
@@ -546,7 +546,7 @@ def route(project_root, intent, stop_at=None, goal="", git_safe_directory=None, 
     if stop_at is not None and stop_at not in ENDPOINTS:
         raise field_error("stop-at", stop_at, "|".join(ENDPOINTS))
     if slug is not None and not safe_slug(slug):
-        raise field_error("slug", slug, "영문·숫자·._- 조합(., .. 포함·마침표로 끝남 불가), gx-tdd가 `.dev/.active`에 "
+        raise field_error("slug", slug, "영문·숫자·._- 조합(., .. 포함·마침표로 끝남 불가), gx-tdd가 `dev/.active`에 "
                                         "쓰는 SVN 작업 slug")
     layout = project_layout(project_root, git_safe_directory)
     root = layout["root"]
@@ -699,7 +699,7 @@ def cancel(project_root, reason, run_id=None, git_safe_directory=None, slug=None
     if not text(reason):
         raise InputError("reason(작업 취소를 고른 실제 사용자 응답 근거)이 필요합니다")
     if slug is not None and not safe_slug(slug):
-        raise field_error("slug", slug, "영문·숫자·._- 조합, gx-tdd가 `.dev/.active`에 쓰는 SVN 작업 slug")
+        raise field_error("slug", slug, "영문·숫자·._- 조합, gx-tdd가 `dev/.active`에 쓰는 SVN 작업 slug")
     layout = project_layout(project_root, git_safe_directory)
     state, state_file = active_state(layout, slug)
     if state.get("detached-head"):

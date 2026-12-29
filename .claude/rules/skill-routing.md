@@ -9,10 +9,10 @@
 | `커밋`, `커밋해`, `커밋해줘`, `commit` | `/gx-commit` |
 | `PR`, `PR 올려`, `PR 생성`, `풀리퀘`, `pull request` | `/gx-pull-request` |
 | `엣지케이스 조사`, `경계값 확인`, `빠진 예외 케이스`, `테스트가 놓친 동작` | `/gx-edge-cases` |
-| `요구사항 추가`, `요구사항 정리해줘`, `작업 나눠줘`, `작업 계획 만들어줘`, `작업 계획 갱신` | `/gx-context` (요구사항을 원장에 넣고 `.dev/plan.md`까지 갱신. 구현 요청인 `기능 추가`는 `/gx-work`) |
+| `요구사항 추가`, `요구사항 정리해줘`, `작업 나눠줘`, `작업 계획 만들어줘`, `작업 계획 갱신` | `/gx-context` (요구사항을 원장에 넣고 `dev/plan.md`까지 갱신. 구현 요청인 `기능 추가`는 `/gx-work`) |
 
 **gx-tdd 작업 중 커밋/PR 요청 (검증 우회 방지):**
-- 판별: 저장소 루트 기준 `.dev/{branch-slug}/state.md`(branch-slug = 브랜치명의 `/`를 `-`로 치환. svn은 `.dev/.active`가 가리키는 `.dev/{slug}/state.md`, 포인터가 없으면 `.dev/trunk/state.md`)의 `pipeline: gx-tdd`와 `status: in_progress` 또는 `completed`를 확인한다. Git은 `verify-status: passed`이면서 `verify-fingerprint` 트리 성분(기록돼 있으면 `verify-tree` 전체)이 해당 커밋 후보 인덱스·PR의 HEAD와 같을 때만 통과로 본다. 지문 없는 통과 기록과 검증 없이 끝난 `completed`는 통과가 아니다.
+- 판별: 저장소 루트 기준 작업 기록 `dev/{branch-slug}/state.md`(branch-slug = 브랜치명의 `/`를 `-`로 치환. svn은 `dev/.active`가 가리키는 `dev/{slug}/state.md`, 포인터가 없으면 `dev/trunk/state.md`. 옛 폴더에서 시작한 작업은 같은 이름으로 `.dev/` 아래에 있다)의 `pipeline: gx-tdd`와 `status: in_progress` 또는 `completed`를 확인한다. Git은 `verify-status: passed`이면서 `verify-fingerprint` 트리 성분(기록돼 있으면 `verify-tree` 전체)이 해당 커밋 후보 인덱스·PR의 HEAD와 같을 때만 통과로 본다. 지문 없는 통과 기록과 검증 없이 끝난 `completed`는 통과가 아니다.
 - **git 프로젝트**: 커밋/PR 요청은 그대로 `/gx-commit`·`/gx-pull-request`로 보낸다. 두 스킬이 먼저 `oh-my-gx:gx-verify`를 통과시키고, 통과하지 못하면 진행하지 않는다. 신뢰된 PreToolUse 훅(`pre-tool-guard.sh` G3)도 직접 `git commit` 시도를 검사한다. Python 3.10+가 있으면 두 스킬과 같은 `scripts/gx-verify-target.py check` 판정을 쓰고, 없을 때만 이전 bash 판정을 쓴다. Codex에서는 사용자 위험 수용만으로 검증 미통과를 우회하지 않는다. 훅 미신뢰·미로드 상태를 보호 성공으로 보고하지 않는다.
 - **svn 프로젝트**: gx-commit이 지원하지 않아 스킬 층의 확인이 없다. `svn commit` 직접 실행을 안내하기 전에 위 판별을 하고, 검증 전이면 `oh-my-gx:gx-verify`를 먼저 안내한다. 훅은 Claude의 `svn commit` 시도만 막고 사용자의 터미널 커밋에는 개입하지 못한다.
 - **작업 취소 상태**(`status: cancelled`)는 판별 대상이 아니다. 검증 전이면 gx-commit·gx-pull-request가 막지 않고 "검증 미통과(취소된 작업)"로 표시한다. 취소를 검증 우회 방법으로 안내하지 않는다.
@@ -30,7 +30,7 @@
 | `개발해줘`, `구현해줘`, `만들어줘`, `기능 추가` | `/gx-work`가 목적·기존 자료·종료점을 정리하고 `/gx-tdd`로 인계 |
 | `TDD로`, `테스트 먼저`, 명시적 `/gx-tdd` | `/gx-tdd`의 동일한 TDD 실행 계약 |
 | `아이디어 정리`, `계획만`, `이 문서로 어디부터 시작` | `/gx-work`의 이해·계획 경로. 브랜치·작업 기록·제품 코드 변경 없음 |
-| `W01 시작해줘`, `W118 진행해줘` | 실제 `.dev/plan.md`의 해당 행을 찾아 범위·선행·중복 착수를 확인하고 TDD로 실행 |
+| `W01 시작해줘`, `W118 진행해줘` | 실제 작업 계획표(`dev/plan.md`, 옛 기록은 `.dev/plan.md`)의 해당 행을 찾아 범위·선행·중복 착수를 확인하고 TDD로 실행 |
 | `지금 뭐 할 수 있어?`, `병렬 가능한 작업` | 대기 행과 선행 작업을 읽고 [팀 착수 상태](../skills/gx-work/references/team-work.md)의 확인 범위를 구별해 제시 |
 | `이어서`, `아까 하던 작업` | 현재 실행의 목표·계획·결정·종료점을 이어감. 현재 요청이 같은 질문의 실제 답이면 재질문 없이 기록하고, 철회·종료된 범위는 다시 열지 않음 |
 | `--ralph`, `랄프로 … 개발해줘` | 지원 중단을 알리고 종료. 일반 개발·커밋으로 자동 대체하지 않음 |
@@ -69,4 +69,4 @@ RED·GREEN·REFACTOR는 gx-tdd가 한 흐름으로 진행한다. 서로 독립�
 - **금지**: `git commit`, `gh pr create`, `git push` 직접 실행
 - **필수**: `Skill(skill: "oh-my-gx:gx-commit")`, `Skill(skill: "oh-my-gx:gx-pull-request")` 호출
 - **실패 시**: 직접 명령어로 우회하지 않고 사용자에게 보고한다.
-- **예외**: [팀 작업 규약](../skills/gx-work/references/team-work.md)에 따른 W 착수 커밋(`docs: [plan] {ID} 착수`)만 직접 커밋한다. 해당 `.dev/plan.md` 행만 포함하며 기존 편집·스테이징을 보존한다. 원격 공유가 허용된 경우 실제 작업 브랜치만 일반 push로 올린다.
+- **예외**: [팀 작업 규약](../skills/gx-work/references/team-work.md)에 따른 W 착수 커밋(`docs: [plan] {ID} 착수`)만 직접 커밋한다. 해당 작업 계획표 행만 포함하며 기존 편집·스테이징을 보존한다. 원격 공유가 허용된 경우 실제 작업 브랜치만 일반 push로 올린다.

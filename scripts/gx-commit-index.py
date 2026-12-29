@@ -244,6 +244,10 @@ def prepare(root, payload):
         result['recordsSetup'] = setup_changed
     if scratch:
         result['recordsLocal'] = scratch
+    # 공유 규칙 뒤에 덧붙은 다른 규칙 때문에 기록이 git에서 빠지면 그 규칙의 위치를 알린다. 여기서 고치지는 않는다.
+    hidden = records.ignored_by(root)
+    if hidden:
+        result['recordsIgnored'] = hidden
     # 기준 브랜치에 이미 들어간 끝난 작업 폴더의 수. 접는 일은 사용자가 정한다(gx_records.py fold --apply).
     try:
         foldable = len(records.fold(root, measure=False)['candidates'])
