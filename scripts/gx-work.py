@@ -566,6 +566,11 @@ def route(project_root, intent, stop_at=None, goal="", git_safe_directory=None, 
                 "reason": "브랜치가 없는 HEAD(detached)라 이어갈 작업을 정할 수 없습니다. 읽기 전용으로 보고만 하고 "
                           "체크아웃·브랜치 생성은 사용자가 정합니다."}
     directory = Path(state_file).parent if state_file else Path(state["work-directory"]) if state.get("work-directory") else None
+    if directory is not None:
+        # 이 작업의 기록(state.md·decisions.md·handoff.md)을 두는 폴더. 스킬은 경로를 직접 조립하지 않고 이 값을 쓴다.
+        base["work-dir"] = directory.resolve().relative_to(root.resolve()).as_posix()
+    if records.home(root) != records.NAME:
+        base["notices"].append("이 프로젝트의 dev/ 폴더는 다른 용도로 쓰이고 있어 작업 기록은 .dev/에 둡니다.")
     locked = bool(directory and (directory / "ralph.lock").exists())
     active = state.get("status") == "in_progress"
     pipeline = state.get("pipeline")

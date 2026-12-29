@@ -85,6 +85,8 @@ def workspace(cwd, dev_dir):
 @contextmanager
 def locked(directory, wait_seconds=0):
     """동시 호출은 보류한다. 비정상 종료 후 lock은 확인 후 수동 복구한다."""
+    if directory.parent.name == records.NAME:
+        records.ensure_home(directory.parent.parent)
     directory.mkdir(parents=True, exist_ok=True)
     lock = directory / ".question-lock"
     deadline = time.monotonic() + wait_seconds

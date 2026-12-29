@@ -1,4 +1,6 @@
 """작업 기록 폴더(dev/, 옛 이름 .dev/)의 위치 판정."""
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -60,6 +62,16 @@ class OwnedTests(RecordsCase):
 class HomeTests(RecordsCase):
     def test_project_without_records_uses_the_default_name(self):
         self.assertEqual(records.home(self.root), records.DEFAULT)
+
+    def test_new_records_go_to_dev(self):
+        self.assertEqual(records.DEFAULT, "dev")
+        self.assertEqual(records.home(self.root), "dev")
+
+    def test_new_work_in_a_legacy_only_project_starts_in_the_new_folder(self):
+        self.write(".dev/feat-old/state.md", "pipeline: gx-tdd\n")
+        self.assertEqual(records.home(self.root), "dev")
+        self.assertEqual(records.work_dir(self.root, "feat-new"), self.root / "dev" / "feat-new")
+        self.assertEqual(records.work_dir(self.root, "feat-old"), self.root / ".dev" / "feat-old")
 
     def test_owned_dev_is_home(self):
         self.write("dev/README.md", records.MARKER + "\n")
@@ -142,6 +154,104 @@ class PathTests(RecordsCase):
         self.assertEqual(records.slug_of(".dev/feat-y/reports/a.md", names), "feat-y")
         self.assertIsNone(records.slug_of("dev/plan.md", names))
         self.assertIsNone(records.slug_of("src/app.py", names))
+
+
+class EnsureHomeTests(RecordsCase):
+    def test_creates_a_marked_readme_so_the_new_folder_is_ours(self):
+        self.assertEqual(records.ensure_home(self.root), self.root / "dev")
+        self.assertTrue(records.owned(self.root))
+        readme = (self.root / "dev/README.md").read_text(encoding="utf-8")
+        self.assertTrue(readme.startswith(records.MARKER))
+        for name in ("plan.md", "plan-archive.md", "state.md", "decisions.md", "handoff.md", "done/"):
+            self.assertIn(name, readme)
+
+    def test_keeps_an_existing_readme(self):
+        self.write("dev/README.md", records.MARKER + "\n팀이 고친 안내\n")
+        records.ensure_home(self.root)
+        self.assertIn("팀이 고친 안내", (self.root / "dev/README.md").read_text(encoding="utf-8"))
+
+    def test_adds_a_readme_to_a_folder_that_is_ours_without_one(self):
+        self.write("dev/feat-x/state.md", "pipeline: gx-tdd\n")
+        records.ensure_home(self.root)
+        self.assertIn(records.MARKER, (self.root / "dev/README.md").read_text(encoding="utf-8"))
+
+    def test_leaves_a_project_folder_named_dev_alone(self):
+        self.write("dev/docker/compose.yml", "services: {}\n")
+        self.assertEqual(records.ensure_home(self.root), self.root / ".dev")
+        self.assertFalse((self.root / "dev/README.md").exists())
+        self.assertFalse((self.root / ".dev").exists())
+
+
+class SharedTests(RecordsCase):
+    def test_only_named_records_are_shared(self):
+        names = ("dev", ".dev")
+        for path in ("dev/README.md", "dev/plan.md", "dev/plan-archive.md", "dev/feat-x/state.md",
+                     "dev/feat-x/decisions.md", "dev/feat-x/handoff.md", "dev/done/feat-x.md", ".dev/plan.md",
+                     ".dev/feat-y/state.md"):
+            self.assertTrue(records.is_shared(path, names), path)
+        for path in ("dev/feat-x/reports/review.md", "dev/feat-x/diff.txt", "dev/feat-x/capture/a.png",
+                     "dev/notes.md", "dev/done/feat-x/extra.md", "dev/done/raw.txt", "dev/architecture/index.html",
+                     ".dev/feat-y/r4/STATUS.md", "dev/main/decisions.md", ".dev/develop/decisions.md"):
+            self.assertFalse(records.is_shared(path, names), path)
+
+    def test_paths_outside_the_records_folder_are_not_judged(self):
+        self.assertIsNone(records.is_shared("src/app.py", ("dev", ".dev")))
+        self.assertIsNone(records.is_shared("dev/tools/seed.py", (".dev",)))
+
+
+@unittest.skipUnless(shutil.which("git"), "Git 필요")
+class SetupTests(RecordsCase):
+    def setUp(self):
+        super().setUp()
+        subprocess.run(["git", "init", "-q", "-b", "feat/x", str(self.root)], check=True, capture_output=True)
+
+    def ignored(self, path):
+        result = subprocess.run(["git", "-C", str(self.root), "check-ignore", "-q", "--no-index", path],
+                                capture_output=True)
+        return result.returncode == 0
+
+    def test_setup_writes_the_readme_and_the_sharing_rules(self):
+        self.write("dev/feat-x/state.md", "pipeline: gx-tdd\n")
+        changed = records.setup(self.root)
+        self.assertEqual(changed, [".gitattributes", ".gitignore", "dev/README.md"])
+        for path in ("dev/feat-x/state.md", "dev/feat-x/decisions.md", "dev/feat-x/handoff.md", "dev/plan.md",
+                     "dev/plan-archive.md", "dev/README.md", "dev/done/feat-old.md"):
+            self.assertFalse(self.ignored(path), path)
+        for path in ("dev/feat-x/reports/review.md", "dev/feat-x/diff.txt", "dev/feat-x/capture/a.png",
+                     "dev/feat-x/pending-question.json", "dev/architecture/index.html", "dev/worktrees/w1",
+                     "dev/main/decisions.md", "dev/done/feat-old/extra.md"):
+            self.assertTrue(self.ignored(path), path)
+        attributes = (self.root / ".gitattributes").read_text(encoding="utf-8")
+        self.assertIn("/dev/**/decisions.md merge=union", attributes)
+        self.assertIn("/dev/plan-archive.md merge=union", attributes)
+
+    def test_setup_is_idempotent_and_keeps_existing_rules_and_line_endings(self):
+        (self.root / ".gitignore").write_bytes(b"node_modules/\r\n*.log\r\n")
+        self.write("dev/feat-x/state.md", "pipeline: gx-tdd\n")
+        records.setup(self.root)
+        first = (self.root / ".gitignore").read_bytes()
+        self.assertTrue(first.startswith(b"node_modules/\r\n*.log\r\n"))
+        self.assertNotIn(b"\n", first.replace(b"\r\n", b""))
+        self.assertEqual(records.setup(self.root), [])
+        self.assertEqual((self.root / ".gitignore").read_bytes(), first)
+
+    def test_setup_moves_the_legacy_plan_into_the_new_folder(self):
+        plan = "| ID | 작업 | 의존 | 작업 위치 | 상태 |\n|---|---|---|---|---|\n| W01 | 첫 작업 | - | - | 대기 |\n"
+        self.write(".dev/plan.md", plan)
+        self.write("dev/feat-x/state.md", "pipeline: gx-tdd\n")
+        changed = records.setup(self.root)
+        self.assertIn("dev/plan.md", changed)
+        self.assertFalse((self.root / ".dev/plan.md").exists())
+        self.assertEqual((self.root / "dev/plan.md").read_text(encoding="utf-8"), plan)
+
+    def test_setup_does_nothing_for_a_project_folder_named_dev(self):
+        self.write("dev/docker/compose.yml", "services: {}\n")
+        self.assertEqual(records.setup(self.root), [])
+        self.assertFalse((self.root / ".gitignore").exists())
+
+    def test_setup_does_nothing_before_any_record_exists(self):
+        self.assertEqual(records.setup(self.root), [])
+        self.assertFalse((self.root / "dev").exists())
 
 
 if __name__ == "__main__":

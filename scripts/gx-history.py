@@ -52,16 +52,20 @@ def git(root, *args, input_bytes=None):
     return result.stdout
 
 
-def record_names(root, revision):
-    """조회할 기록 폴더 이름. 작업 트리에 새 폴더가 아직 없어도 그 커밋에 표식 있는 README가 있으면 새 폴더도 본다."""
+def record_names(root, tree):
+    """조회할 기록 폴더 이름. 작업 트리에 새 폴더가 아직 없어도 그 커밋의 dev/가 기록 폴더 모양이면 새 폴더도 본다.
+
+    Git을 더 부르지 않도록 이미 읽은 트리 목록으로만 판정한다. README와 함께 작업 계획표·작업 기록·접힌 기록 중 하나가 있어야 한다.
+    """
     names = records.names(root)
     if records.NAME in names:
         return names
-    try:
-        readme = git(root, "cat-file", "blob", f"{revision}:{records.NAME}/{records.README}")
-    except HistoryError:
-        return names
-    return (records.NAME, *names) if records.MARKER.encode("utf-8") in readme[:4096] else names
+    paths = {item["path"] for item in tree}
+    prefix = records.NAME + "/"
+    shaped = prefix + records.README in paths and any(
+        path == prefix + records.PLAN or re.fullmatch(re.escape(prefix) + r"[^/]+/state\.md", path)
+        or re.fullmatch(re.escape(prefix + records.DONE) + r"/[^/]+\.md", path) for path in paths)
+    return (records.NAME, *names) if shaped else names
 
 
 def eligible(path, names=(records.LEGACY,)):
@@ -243,11 +247,11 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         raise HistoryError("Git ref를 단일 커밋으로 고정할 수 없습니다")
     terms = list(dict.fromkeys(term.strip() for term in terms))
     folded = [term.casefold() for term in terms]
-    names = record_names(root, revision)
-    if state_path is not None and state_path.split("/", 1)[0] not in names:
-        raise HistoryError("--state-path의 폴더가 이 프로젝트의 작업 기록 폴더가 아닙니다")
     tree = parse_tree(git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--",
-                          *([state_path] if state_path else names)))
+                          *([state_path] if state_path else (records.NAME, records.LEGACY))))
+    names = (records.NAME, records.LEGACY) if state_path else record_names(root, tree)
+    # 프로젝트가 다른 용도로 쓰는 dev/ 폴더의 문서는 기록으로 세지 않는다.
+    tree = [item for item in tree if records.is_record(item["path"], names)]
     candidates = [item for item in tree
                   if (item["path"] == state_path if state_path is not None else eligible(item["path"], names))]
     candidates.sort(key=lambda item: (not any(term in item["path"].casefold() for term in folded),

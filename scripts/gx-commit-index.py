@@ -146,6 +146,16 @@ def dev_exclusions(root, candidate_paths, mode):
     return local, large
 
 
+def records_scratch(root, untracked):
+    """새 기록 폴더(dev/)에서 공유 기록이 아닌 새 파일. .gitignore 블록이 있으면 애초에 후보에 없다.
+
+    옛 폴더(.dev/)에는 적용하지 않는다. 진행 중이던 옛 작업은 하던 방식대로 끝난다.
+    """
+    names = records.names(root)
+    return sorted(p for p in untracked
+                  if p.split('/', 1)[0] == records.NAME and records.is_shared(p, names) is False)
+
+
 def sensitive_patterns(root):
     config_path = root / '.claude/config.json'
     config = json.loads(config_path.read_text(encoding='utf-8-sig')) if config_path.is_file() else {}
@@ -203,17 +213,23 @@ def prepare(root, payload):
     실패하면 index를 원래대로 두고 snapshot을 남기지 않는다. 되돌리기까지 실패하면 snapshot을 남기고 위치를 알린다. 커밋은 commit 액션이나 호출자의 git commit이 한다.
     """
     base = {'cwd': payload['cwd']}
+    # 기록 폴더(dev/)를 쓰기 시작한 프로젝트에 README와 공유 규칙(.gitignore·.gitattributes)을 갖춘다. 이미 있으면 바꾸지 않는다.
+    setup_changed = records.setup(root)
     head = identity(root)[0]
     staged, changed, untracked = candidates(root, head)
     allowed = set(paths(payload.get('allowSensitive', [])))
     patterns = sensitive_patterns(root)
     sensitive = sorted(p for p in (set(changed + untracked) | staged) - {''}
                        if is_sensitive(p, patterns) and p not in allowed)
+    scratch = records_scratch(root, untracked)
     excludes = paths(payload.get('excludes', []))
-    excludes = excludes + [p for p in sensitive if p not in excludes]
+    excludes = excludes + [p for p in sensitive + scratch if p not in excludes]
+    selected = payload.get('paths')
+    if selected is not None and setup_changed:
+        selected = selected + [p for p in setup_changed if p not in selected]
     snapshot = run({**base, 'action': 'snapshot'})['snapshot']
     try:
-        result = run({**base, 'action': 'stage', 'snapshot': snapshot, 'paths': payload.get('paths'),
+        result = run({**base, 'action': 'stage', 'snapshot': snapshot, 'paths': selected,
                       'excludes': excludes, 'untrack': payload.get('untrack', []),
                       'devArtifacts': payload.get('devArtifacts')})
         run({**base, 'action': 'assert-excluded', 'snapshot': snapshot})
@@ -224,6 +240,17 @@ def prepare(root, payload):
             raise ValueError(f'스테이징을 되돌리지 못했습니다({failed}). 원래 index는 {snapshot}에 보존했습니다') from failed
         shutil.rmtree(snapshot, ignore_errors=True)
         raise
+    if setup_changed:
+        result['recordsSetup'] = setup_changed
+    if scratch:
+        result['recordsLocal'] = scratch
+    # 기준 브랜치에 이미 들어간 끝난 작업 폴더의 수. 접는 일은 사용자가 정한다(gx_records.py fold --apply).
+    try:
+        foldable = len(records.fold(root, measure=False)['candidates'])
+    except (OSError, ValueError):
+        foldable = 0
+    if foldable:
+        result['foldable'] = foldable
     return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': staged_files(root, head)}
 
 
@@ -308,6 +335,7 @@ def preview(root, payload):
     head, branch = identity(root)
     staged, changed, untracked = candidates(root, head)
     local, large = dev_exclusions(root, (set(changed + untracked) | staged) - {''}, payload.get('devArtifacts'))
+    scratch = records_scratch(root, untracked)
     rows = []
     for path in sorted((set(changed + untracked) | staged) - {''}):
         reasons = []
@@ -320,6 +348,8 @@ def preview(root, payload):
             reasons.append('devArtifacts: local — .dev 작업 기록은 이 PC에만 둠')
         if path in large:
             reasons.append('50MiB 초과 .dev 파일')
+        if path in scratch:
+            reasons.append('공유 기록(state.md·decisions.md·handoff.md)이 아닌 작업 폴더 파일 — 이 PC에만 둠')
         if is_sensitive(path, sensitive):
             reasons.append('민감 파일 후보 — 실제 커밋 시 기존 확인 절차 적용')
         if path not in changed and path not in untracked:

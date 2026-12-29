@@ -66,6 +66,17 @@ class WorkRouteTests(RecordsFixture):
         value = self.work.route(self.root, "resume", goal="이어서")
         self.assertEqual((value["action"], Path(value["state-file"])), ("resume", state))
 
+    def test_route_tells_where_the_records_of_this_work_go(self):
+        self.assertEqual(self.work.route(self.root, "implement", goal="새 기능")["work-dir"], "dev/feat-a")
+        self.write(self.root, ".dev/feat-a/state.md", STATE)
+        self.assertEqual(self.work.route(self.root, "resume", goal="이어서")["work-dir"], ".dev/feat-a")
+
+    def test_route_keeps_the_legacy_folder_when_the_project_owns_dev(self):
+        self.write(self.root, "dev/docker/compose.yml", "services: {}\n")
+        value = self.work.route(self.root, "implement", goal="새 기능")
+        self.assertEqual(value["work-dir"], ".dev/feat-a")
+        self.assertTrue(any("dev/" in notice and ".dev/" in notice for notice in value["notices"]), value["notices"])
+
     def test_route_finds_in_progress_work_of_another_branch_in_the_new_folder(self):
         self.own()
         self.git(self.root, "branch", "feat/b")
@@ -126,14 +137,78 @@ class CommitIndexTests(RecordsFixture):
         self.write(self.root, "dev/feat-a/logs/run.log", "log")
         self.write(self.root, "dev/architecture/index.html", "<html></html>")
         staged = [row["path"] for row in self.index("prepare")["files"]]
-        self.assertEqual(staged, ["dev/README.md", "dev/feat-a/state.md"])
+        self.assertEqual(staged, [".gitattributes", ".gitignore", "dev/README.md", "dev/feat-a/state.md"])
+
+    def test_first_commit_with_records_sets_up_the_sharing_rules(self):
+        self.write(self.root, "dev/feat-a/state.md", STATE)
+        self.write(self.root, "dev/feat-a/reports/review.md", "리뷰 보고")
+        self.write(self.root, "dev/feat-a/diff.txt", "diff 덤프")
+        self.write(self.root, "app.txt", "changed\n")
+        result = self.index("prepare")
+        self.assertEqual(result["recordsSetup"], [".gitattributes", ".gitignore", "dev/README.md"])
+        self.assertEqual([row["path"] for row in result["files"]],
+                         [".gitattributes", ".gitignore", "app.txt", "dev/README.md", "dev/feat-a/state.md"])
+        self.assertNotIn("recordsLocal", result)
+        self.assertTrue((self.root / "dev/feat-a/reports/review.md").is_file())
+
+    def test_second_commit_does_not_touch_the_sharing_rules_again(self):
+        self.write(self.root, "dev/feat-a/state.md", STATE)
+        self.index("prepare")
+        self.commit()
+        self.write(self.root, "app.txt", "changed\n")
+        result = self.index("prepare")
+        self.assertNotIn("recordsSetup", result)
+        self.assertEqual([row["path"] for row in result["files"]], ["app.txt"])
+
+    def test_files_that_are_not_shared_records_are_left_out_when_the_rules_are_overridden(self):
+        self.write(self.root, "dev/feat-a/state.md", STATE)
+        self.index("prepare")
+        self.commit()
+        with open(self.root / ".gitignore", "a", encoding="utf-8", newline="\n") as stream:
+            stream.write("!/dev/*/*\n!/dev/*/reports/**\n")
+        self.write(self.root, "dev/feat-a/reports/review.md", "리뷰 보고")
+        self.write(self.root, "dev/feat-a/handoff.md", "인계 요약")
+        result = self.index("prepare")
+        self.assertEqual(result["recordsLocal"], ["dev/feat-a/reports/review.md"])
+        self.assertEqual([row["path"] for row in result["files"]], [".gitignore", "dev/feat-a/handoff.md"])
+
+    def test_selected_paths_still_carry_the_first_setup(self):
+        self.write(self.root, "dev/feat-a/state.md", STATE)
+        self.write(self.root, "app.txt", "changed\n")
+        result = self.index("prepare", paths=["app.txt"])
+        self.assertEqual([row["path"] for row in result["files"]],
+                         [".gitattributes", ".gitignore", "app.txt", "dev/README.md"])
+
+    def test_prepare_tells_how_many_finished_works_can_be_folded(self):
+        self.own()
+        self.write(self.root, "dev/feat-old/state.md", STATE.replace("feat/a", "feat/old"))
+        self.commit()
+        self.git(self.root, "branch", "develop")
+        self.write(self.root, "app.txt", "changed\n")
+        self.assertEqual(self.index("prepare")["foldable"], 1)
+
+    def test_prepare_says_nothing_when_no_work_can_be_folded(self):
+        self.own()
+        self.write(self.root, "dev/feat-a/state.md", STATE)
+        self.commit()
+        self.git(self.root, "branch", "develop")
+        self.write(self.root, "app.txt", "changed\n")
+        self.assertNotIn("foldable", self.index("prepare"))
+
+    def test_legacy_only_project_is_staged_as_before(self):
+        self.write(self.root, ".dev/feat-a/state.md", STATE)
+        self.write(self.root, ".dev/feat-a/reports/review.md", "리뷰 보고")
+        result = self.index("prepare")
+        self.assertEqual([row["path"] for row in result["files"]],
+                         [".dev/feat-a/reports/review.md", ".dev/feat-a/state.md"])
+        self.assertNotIn("recordsSetup", result)
 
     def test_local_only_records_keep_the_plan_in_the_new_folder(self):
         self.own()
         self.write(self.root, "dev/plan.md", PLAN)
         self.write(self.root, "dev/feat-a/state.md", STATE)
         result = self.index("prepare", devArtifacts="local")
-        self.assertEqual([row["path"] for row in result["files"]], ["dev/plan.md"])
+        self.assertEqual([row["path"] for row in result["files"]], [".gitattributes", ".gitignore", "dev/plan.md"])
         self.assertEqual(result["devExcluded"], ["dev/README.md", "dev/feat-a/state.md"])
 
     def test_files_in_a_project_folder_named_dev_are_staged_as_code(self):
@@ -251,6 +326,13 @@ class QuestionWorkspaceTests(RecordsFixture):
         self.assertEqual(self.question.workspace(self.root, "dev/feat-a"), self.root / "dev" / "feat-a")
         self.assertEqual(self.question.workspace(self.root, ".dev/feat-old"), self.root / ".dev" / "feat-old")
 
+    def test_first_record_in_a_new_project_marks_the_new_folder(self):
+        directory = self.question.workspace(self.root, "dev/feat-a")
+        self.assertEqual(directory, self.root / "dev" / "feat-a")
+        with self.question.locked(directory):
+            pass
+        self.assertTrue(records.owned(self.root))
+
     def test_workspace_refuses_a_project_folder_named_dev(self):
         self.write(self.root, "dev/tools/seed.py", "print('seed')\n")
         with self.assertRaises(ValueError):
@@ -273,6 +355,18 @@ class DecisionCaptureTests(RecordsFixture):
         self.capture()
         self.assertTrue((self.root / "dev/feat-a/decisions.md").is_file())
         self.assertFalse((self.root / ".dev").exists())
+
+    def test_first_decision_in_a_new_project_goes_to_dev(self):
+        self.capture()
+        self.assertTrue((self.root / "dev/feat-a/decisions.md").is_file())
+        self.assertTrue(records.owned(self.root))
+        self.assertFalse((self.root / ".dev").exists())
+
+    def test_decision_stays_out_of_a_project_folder_named_dev(self):
+        self.write(self.root, "dev/docker/compose.yml", "services: {}\n")
+        self.capture()
+        self.assertTrue((self.root / ".dev/feat-a/decisions.md").is_file())
+        self.assertFalse((self.root / "dev/feat-a").exists())
 
     def test_decision_follows_an_existing_legacy_work_folder(self):
         self.own()
