@@ -15,8 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 class UnifiedDistributionTests(unittest.TestCase):
     def test_skill_entries_fit_reload_budget(self):
         oversized = []
-        # 배포 스킬(gx-*)만 본다. 개발용 skill-creator 연결(.gitignore 대상, 외부 스킬)은 배포되지 않는다.
-        for path in (ROOT / ".claude/skills").glob("gx-*/SKILL.md"):
+        # 개발용 skill-creator 연결(.gitignore 대상, 외부 스킬)만 이름으로 뺀다. 다른 이름의 스킬이 배포 폴더에 들어오면 함께 본다.
+        for path in (ROOT / ".claude/skills").glob("*/SKILL.md"):
+            if path.parent.name == "skill-creator":
+                continue
             normalized = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
             # Windows 체크아웃(core.autocrlf)은 줄마다 CR을 더한다. 설치본이 그 형태여도 예산 안이어야 한다.
             windows = normalized.replace("\n", "\r\n")

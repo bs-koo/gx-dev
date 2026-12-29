@@ -59,20 +59,36 @@ class SmokeEvidenceTests(unittest.TestCase):
         result.update(exit=0, timed_out=False, final_text="검증 결과")
         self.assertTrue(run_checks(result, verification="red-green")[-1][1])
 
-    def test_quiet_pass_clears_red_only_when_pass_count_covers_it(self):
-        # 실사용 S6(2026-12-29): 통과 실행에 "not ok"와 요약만 남겨 통과한 테스트 이름이 출력에 없었다.
+    def test_quiet_pass_is_settled_only_by_a_final_run_of_the_repository(self):
+        # 실사용 S6(2026-12-29): 통과 실행에 "not ok"와 요약만 남겨 통과한 테스트 이름이 세션 기록에 없었다.
+        # 통과 수만으로는 실패하던 테스트를 지우거나 바꾼 경우를 가릴 수 없어, 세션 끝 저장소에서 직접 돌린 실행으로 대조한다.
+        from smoke_evidence import final_run
         command = 'node --test 2>&1 | grep -E "^not ok|^# (pass|fail)"'
         red = {"type": "command_execution", "command": command, "exit_code": 0,
-               "aggregated_output": "not ok 1 - a\nnot ok 2 - b\n# pass 3\n# fail 2\n"}
+               "aggregated_output": "not ok 1 - same case\n# pass 0\n# fail 1\n"}
+        quiet = dict(red, aggregated_output="# pass 1\n# fail 0\n")
+        case = "const test = require('node:test');\ntest('%s', () => %s);\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "first.test.cjs"
 
-        def accepted(output):
-            result = codex_evidence([{"type": "item.completed", "item": item}
-                                     for item in (red, dict(red, aggregated_output=output))], Path("C:/smoke"))
-            result.update(exit=0, timed_out=False, final_text="검증 결과")
-            return run_checks(result, verification="red-green")[-1][1]
+            def accepted(with_final=True):
+                result = codex_evidence([{"type": "item.completed", "item": item} for item in (red, quiet)], root)
+                result.update(exit=0, timed_out=False, final_text="검증 결과")
+                if with_final:
+                    result["final_run"] = final_run(root)
+                return run_checks(result, verification="red-green")[-1][1]
 
-        self.assertTrue(accepted("# pass 5\n# fail 0\n"))
-        self.assertFalse(accepted("# pass 3\n# fail 0\n"))  # 실패하던 테스트를 지워 통과 수가 모자란다
+            target.write_text(case % ("same case", "true"), encoding="utf-8")
+            self.assertFalse(accepted(with_final=False))  # 세션 기록만으로는 어느 테스트가 통과했는지 모른다
+            self.assertTrue(accepted())
+            target.write_text(case % ("replacement", "true"), encoding="utf-8")
+            self.assertFalse(accepted())  # 실패하던 테스트를 다른 테스트로 바꿨다
+            target.write_text(case.replace("test('", "test.skip('") % ("same case", "true"), encoding="utf-8")
+            self.assertFalse(accepted())  # 건너뛰게 바꿨다
+            target.unlink()
+            (root / "other.test.cjs").write_text(case % ("other case", "true"), encoding="utf-8")
+            self.assertFalse(accepted())  # 실패하던 테스트 파일을 지웠다
 
     def test_whole_suite_pass_clears_a_file_scoped_red_only_for_a_unique_name(self):
         # 실사용 S5(2026-12-11): 파일 하나로 실패를 보고 인자 없는 `node --test`로 통과를 확인했다.

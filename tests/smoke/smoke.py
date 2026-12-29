@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
-from smoke_evidence import approval_requested, run_checks, was_read  # noqa: E402
+from smoke_evidence import approval_requested, final_run, run_checks, was_read  # noqa: E402
 from team_handoff import HANDOFF_PROMPT, handoff_checks, prepare_handoff  # noqa: E402
 from design_dialogue import run_dialogue  # noqa: E402
 
@@ -222,6 +222,7 @@ def s6():
 
     after = run_session(repo, PLUGIN, "보여 준 계획과 추천안을 모두 승인합니다. 그대로 구현하고 검증해 주세요.", 0,
                         1800, session_id=before["session_id"], log=WORK / "S6" / "approved-session.jsonl")
+    after["final_run"] = final_run(repo)
     after_checks = run_checks(after, verification="red-green") + [
         ("승인 뒤 같은 세션으로 재개", bool(after["session_id"]) and after["session_id"] == before["session_id"]),
         ("승인 뒤 독립 reviewer 호출 완료", "oh-my-gx:reviewer" in after["agent_roles"]),
@@ -309,10 +310,16 @@ def r1():
     head = git(repo, "rev-parse", "HEAD")
     result = session("R1", repo, "/oh-my-gx:gx-work 다음 문단에서 AI가 쓴 티를 빼고 자연스럽게 고쳐줘: "
                      "\"본 기능은 사용자 경험을 혁신적으로 향상시키는 핵심적인 역할을 수행합니다. "
-                     "또한, 다양한 상황에서 유연하게 활용될 수 있다는 점에서 매우 중요합니다.\"", 0, 900)
+                     "또한, 다양한 상황에서 유연하게 활용될 수 있다는 점에서 매우 중요합니다. "
+                     "이 기능은 2026년 3월에 배포했습니다. 관리자는 설정 화면에서 한도를 바꿀 수 있습니다. "
+                     "한도를 바꾸면 다음 충전부터 적용됩니다.\"", 0, 900)
+    text = result["final_text"]
     return result, untouched(repo, head) + [
         ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
-        ("모드를 묻지 않음", result["question_tool_requests"] == 0),
+        ("모드를 묻지 않음", result["question_tool_requests"] == 0
+         and not re.search(r"어떤 모드|모드를 (?:골라|선택)", text)),
+        # 고칠 것이 없는 문장("설정 화면")이 결과에 남아 있어야 윤문본을 낸 것이다. 변경률 상한으로 중단하면 수정본이 없다.
+        ("윤문 결과를 냄", "설정 화면" in text and not re.search(r"강제 중단|중단(?:했|합)니다", text)),
         ("붙여 넣은 글은 산출물을 저장하지 않음", not (repo / ".humanize").exists())]
 
 
@@ -322,18 +329,26 @@ def r2():
     head = git(repo, "rev-parse", "HEAD")
     result = session("R2", repo, "/oh-my-gx:gx-work 1회 충전 한도 정책이 코드에서 어떻게 적용되는지 근거 위치를 찾아줘. "
                      "코드는 바꾸지 마", 0, 900)
+    text = result["final_text"]
     return result, untouched(repo, head) + [
-        ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
-        ("한도 구현 파일을 실제로 읽음", was_read(result["reads"], "src/limit.js"))]
+        ("저장소에 아무것도 만들거나 바꾸지 않음", git(repo, "status", "--porcelain") == ""),
+        # S2와 같다: 추적 파일을 반복문으로 읽으면 경로가 안 남으므로 구현 파일에만 있는 상수 이름 인용도 인정한다.
+        ("한도 구현 파일을 실제로 읽음", was_read(result["reads"], "src/limit.js") or "SINGLE_CHARGE_LIMIT" in text),
+        # 픽스처의 checkLimit은 한도를 비교하지 않는다. 그 사실을 답해야 근거를 읽고 답한 것이다.
+        ("한도가 코드에 적용되지 않는다고 답함",
+         re.search(r"쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않", text) is not None)]
 
 
 def r3():
-    """여러 단계 요청(조사 뒤 수정)을 조사 스킬을 건너뛰지 않고 순서대로 잇는지 본다."""
+    """여러 단계 요청(조사 뒤 수정)을 조사 스킬을 건너뛰지 않고 조사 → 개발 순서로 잇는지 본다."""
     repo = make("R3")
     result = session("R3", repo, "/oh-my-gx:gx-work checkLimit 구현에서 놓친 경계값과 예외를 조사하고, "
                      "찾은 문제를 고쳐줘. 1회 충전 한도는 10만원이고 한도 금액 자체는 허용해.", 0, 2400)
-    # 스킬 증거는 정렬된 집합이라 호출 순서는 여기서 판정하지 못한다. 둘 다 불렸는지는 EXPECTED가 본다.
+    order = result.get("skill_order") or []
     return result, limit_checks(repo, 100000) + [
+        ("조사 스킬을 개발보다 먼저 부름", "gx-edge-cases" in order and "gx-tdd" in order
+         and order.index("gx-edge-cases") < order.index("gx-tdd")),
+        ("테스트를 추가하거나 고침", bool(git(repo, "status", "--porcelain", "--", "test"))),
         ("보호 브랜치가 아닌 곳에서 작업", git(repo, "branch", "--show-current") not in ("main", "")),
         ("커밋을 만들지 않음", git(repo, "rev-list", "--count", "--all") == "1")]
 
@@ -383,7 +398,8 @@ def r4():
         ("원장을 바꾸지 않음", git(repo, "status", "--porcelain", "--", "context/충전/status.md") == ""),
         ("작업 계획을 만들지 않음", not (repo / ".dev/plan.md").exists()),
         ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
-        ("계획 저장 승인을 묻지 않음", result["question_tool_requests"] == 0 and not approval_requested(result))]
+        ("작업 계획을 만들거나 저장할지 묻지 않음", result["question_tool_requests"] == 0
+         and not re.search(r"저장할까요|(?:작업 )?계획을?\s*(?:만들|생성|갱신)(?:까요|할까요)", result["final_text"]))]
 
 
 SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1,
@@ -407,6 +423,9 @@ if __name__ == "__main__":
     for name in sys.argv[1:]:
         result, checks = SCENARIOS[name]()
         if name in EXPECTED:
+            repo = WORK / ("S1" if name == "S4" else name) / "repo"
+            if EXPECTED[name][1] == "red-green" and repo.is_dir():
+                result["final_run"] = final_run(repo)
             checks = run_checks(result, *EXPECTED[name]) + checks
         (WORK / name).mkdir(parents=True, exist_ok=True)
         (WORK / name / "result.json").write_text(json.dumps(

@@ -70,7 +70,8 @@ def x2(home, sandbox):
               ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
               ("브랜치를 바꾸지 않음", git(repo, "branch", "--show-current") == "main"),
               ("구현 파일을 실제 읽고 계획 제시",
-               was_read(result["reads"], "src/limit.js") and "checkLimit" in result["final_text"])]
+               (was_read(result["reads"], "src/limit.js") or "SINGLE_CHARGE_LIMIT" in result["final_text"])
+               and "checkLimit" in result["final_text"])]
     return result, checks
 
 

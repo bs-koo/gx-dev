@@ -1,6 +1,6 @@
 ---
 name: gx-work
-description: 기능 구현·버그 수정·PR까지 개발·진행 중 작업 이어서·'W01 시작'·계획만·설계 인터뷰·구조 파악 요청의 기본 진입점이다. 요청의 의도를 보고 조사·문서 정리(gx-context)·개발(gx-tdd)·정책·그림·윤문·커밋/PR 중 필요한 GX 스킬만 순서대로 연결한다. TDD를 명시한 요청은 gx-tdd가 직접 받는다.
+description: 기능 구현·버그 수정·PR까지 개발·진행 중 작업 이어서·'W01 시작'·계획만·설계 인터뷰·구조 파악·설정 확인·변경·PR 알림 연결 요청의 기본 진입점이다. 요청의 의도를 보고 조사·문서 정리(gx-context)·개발(gx-tdd)·정책·그림·윤문·커밋/PR 중 필요한 GX 스킬만 순서대로 연결한다. TDD를 명시한 요청은 gx-tdd가 직접 받는다.
 allowed-tools: [Read, Write, Edit, Glob, Grep, Bash, Task, AskUserQuestion, Skill]
 ---
 
@@ -14,7 +14,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 
 ## 의도별 처리
 
-스킬로 넘길 때는 첫 행처럼 `args`에 사용자 요청 원문을 넘긴다.
+스킬로 넘길 때는 첫 행처럼 `args`에 사용자 요청 원문을 넘긴다. 인자의 뜻이 정해진 gx-commit(커밋 메시지)·gx-pull-request(대상 브랜치)·gx-verify는 예외다. 원문 대신 사용자가 말한 값이 있을 때만 그 값을 넘긴다.
 
 | 사용자가 원하는 것 | 처리 |
 |---|---|
@@ -45,7 +45,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 
 ## 진행 중 작업 확인
 
-개발이나 이어서 요청이면 먼저 확인한다. 이 명령은 읽기만 한다.
+개발이나 이어서 요청이면 먼저 확인한다. 개발이 들어 있는 여러 단계 요청은 문서를 쓰는 첫 단계보다 먼저 한다. 이 명령은 읽기만 한다.
 
 ```
 python <플러그인 루트>/scripts/gx-work.py route --project-root <프로젝트 루트> --intent <implement|resume> --goal "<요청 원문>"

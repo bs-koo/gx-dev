@@ -11,7 +11,7 @@
 3. 추가할 때마다 아래 표에 근거를 남긴다. 근거가 없는 지시는 다음 정리 때 지운다.
 4. 각 `SKILL.md`는 LF 기준 8192바이트 이하다(`tests/test_gx_work_slim.py`가 확인한다).
 5. 코드로 막을 수 있는 것은 지시문이 아니라 훅이나 스크립트로 막는다.
-6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3`도 돌린다.
+6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3 R4`도 돌린다(gx-context의 작업 계획 마무리 규칙을 바꿨을 때도 R4).
 
 ## 추가·복원한 지시와 근거
 

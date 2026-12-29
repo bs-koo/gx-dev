@@ -15,7 +15,7 @@
 # 10. force-push deny 패턴 bare 형태 커버 (settings.json)
 # 11. 제거된 Ralph 배포 자산과 레거시 실행 차단 계약
 # 12. gx-work 단일 진입·배포·공통 리소스 계약
-# 13. 모델 프로파일 선택 제거 확인 (config 키·gx-tdd 오버라이드·setup 질문이 남아 있지 않음)
+# 13. 모델 프로파일 선택 제거 확인 (config 키·gx-tdd 오버라이드가 남아 있지 않음, gx-setup 스킬 부재)
 # 14. 번들 경로 규약(하네스 중립 상대경로) + config.json 부트스트랩
 # 15. context 반영 커밋 규칙 + 단일 진입점 형제 스킬 호출
 # 16. force-push 훅 가드 G4
@@ -24,7 +24,7 @@
 # 19. 언어 중립화 projectTypes SSOT 계약
 # 20. 리뷰 후속 v1.21.1 계약 (사용자 문서·경계 밖 소비 지점)
 # 21. 프론트엔드 테스트 규약 계약 (셀렉터 규약 2중 동기·UI 안티패턴)
-# 22. 하네스·복수 타입 검증 계약 (등록 검증·복합 타입·프론트 힌트·구축 가이드·하네스 적응 노트)
+# 22. 하네스·복수 타입 검증 계약 (복합 타입·프론트 힌트·구축 가이드·하네스 적응 노트)
 # 23. 작업 계획(.dev/plan.md) 계약 — 계획 파서 픽스처·gx-context 계획 절·의사결정 기록 훅
 # 24. 리뷰 발견 단계 커버리지 계약 (커버리지 지시 존재·보고 개수 상한 금지·보안 보고 표현)
 # 25. 외부 반복 실행기와 전용 CI 제거
@@ -123,7 +123,7 @@ grep -q "프로젝트 루트" agents/red-writer.md || fail "프로젝트 루트 
 grep -q "프로젝트 루트" agents/implementer.md || fail "프로젝트 루트 전달 누락: agents/implementer.md"
 # 읽는 곳이 없던 기계 판정 블록(spec_verdict·quality_verdict)은 v4.2.0에서 없앴다. 판정은 산문의 Part 1·Part 2 판정으로 읽는다.
 grep -q "보고 파일" agents/reviewer.md || fail "보고 파일 경로 입력 누락: agents/reviewer.md"
-if grep -q "spec_verdict" agents/reviewer.md; then fail "삭제한 기계 판정 블록 잔존: agents/reviewer.md"; fi
+if grep -qE "spec_verdict|quality_verdict" agents/reviewer.md; then fail "삭제한 기계 판정 블록 잔존: agents/reviewer.md"; fi
 grep -q "실패 미확인" agents/implementer.md || fail "실패 미확인 보고 누락: agents/implementer.md"
 grep -q "git 상태" agents/implementer.md || fail "git 상태 변경 금지 누락: agents/implementer.md"
 for d in gx-red gx-green gx-refactor; do
@@ -252,7 +252,7 @@ grep -q 'Phase 실행 루프' "$GXWORK" && fail "gx-work에 두 번째 구현 �
 [ "$FAIL" -eq 0 ] && ok "gx-work 배포·공통 리소스·TDD 인계 확인"
 
 echo "[13/27] 모델 프로파일 선택 제거 확인"
-# v4.0.0에서 표준/에코 선택을 없앴다. 설정 키·디스패치 오버라이드·setup 질문이 되살아나면 실패한다.
+# v4.0.0에서 표준/에코 선택을 없앴다. 설정 키·디스패치 오버라이드가 되살아나면 실패한다. gx-setup 스킬은 v4.2.0에서 없앴다.
 grep -q '"modelProfile"' .claude/config.json && fail "config.json에 modelProfile 키가 남아 있음"
 grep -qE 'model: "sonnet"|modelProfile' .claude/skills/gx-tdd/SKILL.md && fail "gx-tdd에 모델 프로파일 규칙이 남아 있음"
 [ ! -e .claude/skills/gx-setup ] || fail "v4.2.0에서 없앤 gx-setup 스킬 잔존"
@@ -338,7 +338,7 @@ for f in .claude/skills/gx-tdd/SKILL.md; do
   grep -qF 'Bash(make *)' "$f" || fail "allowed-tools 대표 도구(make) 누락: $f"
   grep -qF 'Bash(ceedling *)' "$f" || fail "allowed-tools 대표 도구(ceedling) 누락: $f"
 done
-[ "$FAIL" -eq 0 ] && ok "projectTypes SSOT 코어 필드·카탈로그·등록 단계·JDK 조건화·allowed-tools 확인"
+[ "$FAIL" -eq 0 ] && ok "projectTypes SSOT 코어 필드·카탈로그·타입 형식 문서·allowed-tools 확인"
 
 echo "[20/27] 리뷰 후속(v1.21.1) 계약 정합"
 grep -qE '언어 중립|모든 언어' _config.yml || fail "_config.yml description 언어 중립 미반영"
@@ -426,7 +426,7 @@ $(cat .claude/skills/gx-work/references/codex-runtime.md)"
   grep -qF "$runtime_ref" "$d/SKILL.md" || fail "Codex 공통 규약 참조 누락: $sname"
 done
 [ -f .claude/skills/gx-work/references/codex-runtime.md ] || fail "Codex 공통 실행 규약 누락"
-[ "$FAIL" -eq 0 ] && ok "등록 검증·복합 타입·프론트 힌트·구축 가이드·사용자 문서·하네스 노트 커버리지 확인"
+[ "$FAIL" -eq 0 ] && ok "복합 타입·프론트 힌트·구축 가이드·사용자 문서·하네스 노트 커버리지 확인"
 echo
 echo "[23/27] 작업 계획(plan.md) 계약"
 # plan.md 자체는 소비 프로젝트의 런타임 파일이라 이 저장소에 없다 — 문구 존재만 검사하고,
