@@ -8,8 +8,12 @@ from pathlib import Path, PurePosixPath
 import re
 import stat
 import subprocess
+import sys
 import tempfile
 from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+import gx_records as records  # noqa: E402
 
 
 @contextmanager
@@ -41,12 +45,13 @@ def local_file(root, relative):
 def decision_source(root, source):
     path, sep, fragment = source.partition("#")
     parts = PurePosixPath(path).parts
-    if (not sep or not fragment or len(parts) < 2 or parts[0] not in (".dev", "context")
+    names = records.names(root)
+    if (not sep or not fragment or len(parts) < 2 or parts[0] not in (*names, "context")
             or ".." in parts or "\\" in path or ":" in path
             or not re.fullmatch(r"[\w.-]+", fragment)):
-        raise ValueError("공유 가능한 .dev 또는 context 결정 원문의 프로젝트 상대경로#절을 지정하세요.")
+        raise ValueError("공유 가능한 작업 기록(dev, 옛 .dev) 또는 context 결정 원문의 프로젝트 상대경로#절을 지정하세요.")
     actual = local_file(root, path)
-    if parts[0] == ".dev":
+    if parts[0] in names:
         if len(parts) != 3 or parts[1] in {"main", "master", "develop", "trunk"} or parts[2] != "decisions.md":
             raise ValueError("공유 가능한 작업의 decisions.md 또는 context 정책 절을 사용하세요.")
         config = root / ".claude/config.json"
@@ -120,7 +125,7 @@ def propose(plan, args):
         raise ValueError("완료된 FR/NFR ID, 승인 문장, 관찰할 AC, 결정 근거가 필요합니다.")
     goal, ac = [s.strip().replace("|", "&#124;") for s in (args.text, args.ac)]
     ledger = local_file(root, Path("context") / args.domain / "status.md")
-    schedule = root / ".dev/plan.md"
+    schedule = records.plan_path(root)
     if schedule.resolve() != schedule:
         raise ValueError("공유 계획표는 프로젝트 안의 일반 파일이어야 합니다.")
     source, anchor = decision_source(root, args.decision)

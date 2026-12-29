@@ -12,6 +12,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gx_records as records  # noqa: E402
+
 
 def load_helper(filename):
     spec = importlib.util.spec_from_file_location(filename[:-3], Path(__file__).with_name(filename))
@@ -35,15 +38,16 @@ def git(root, *args):
 
 
 def worktree_status(root):
-    """작업 트리 상태 (XY, 경로) 목록. .dev는 빼고, index 갱신을 쓰지 않는다(GIT_OPTIONAL_LOCKS=0)."""
+    """작업 트리 상태 (XY, 경로) 목록. 기록 폴더는 빼고, index 갱신을 쓰지 않는다(GIT_OPTIONAL_LOCKS=0)."""
     env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '0'}
     output = subprocess.run(['git', '-c', f'safe.directory={root.as_posix()}', 'status', '--porcelain=v1', '-z',
                              '--untracked-files=all', '--no-renames', '--ignore-submodules=dirty'],
                             cwd=root, env=env, capture_output=True, check=True, timeout=180).stdout
     entries = []
+    names = records.names(root)
     for item in output.decode('utf-8', errors='replace').split('\0'):
         path = item[3:]
-        if path and path != '.dev' and not path.startswith('.dev/'):
+        if path and not records.is_record(path.rstrip('/'), names):
             entries.append((item[:2], path))
     return entries
 
@@ -52,7 +56,7 @@ def required_reason(root, snapshot):
     """작업 트리 검증은 통과했는데 대상이 required면, 대상에 없는 작업 트리 경로로 재검증 이유를 알린다."""
     try:
         declared = {}
-        WORK.state_fields(root / '.dev' / snapshot['branch'].replace('/', '-') / 'state.md', declared)
+        WORK.state_fields(records.work_dir(root, snapshot['branch'].replace('/', '-')) / 'state.md', declared)
         # 통과 기록이 없으면 작업 트리 전체를 읽는 지문 계산을 하지 않는다.
         if declared.get('verify-status') != ['passed'] or state_gate(root, identity(root, 'worktree')) != 'passed':
             return {'worktreeVerified': False}
@@ -78,7 +82,7 @@ def file_digest(path):
 
 
 def worktree_changes(root):
-    """작업 트리에서 index와 다른 경로와 무시되지 않은 새 파일의 내용 해시(.dev 제외)."""
+    """작업 트리에서 index와 다른 경로와 무시되지 않은 새 파일의 내용 해시(기록 폴더 제외)."""
     changes = {}
     for xy, path in worktree_status(root):
         if xy[1] != ' ':
@@ -163,7 +167,7 @@ def state_gate(root, snapshot):
         return 'detached'
     if snapshot['target'] == 'head' and unverified_commits(root, snapshot['commit']):
         return 'commit-mismatch'
-    state = root / '.dev' / snapshot['branch'].replace('/', '-') / 'state.md'
+    state = records.work_dir(root, snapshot['branch'].replace('/', '-')) / 'state.md'
     if (state.parent / 'ralph.lock').exists():
         return 'retired'
     if not state.is_file():

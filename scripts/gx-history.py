@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""커밋된 .dev 문서의 관련 구절과 Git 출처를 제한된 JSON으로 조회한다."""
+"""커밋된 작업 기록(dev/, 옛 .dev/) 문서의 관련 구절과 Git 출처를 제한된 JSON으로 조회한다."""
 
 import argparse
 from datetime import datetime, timezone
@@ -11,6 +11,9 @@ import re
 import stat
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gx_records as records  # noqa: E402
 
 
 TOTAL_BYTES = 8 * 1024 * 1024
@@ -49,9 +52,21 @@ def git(root, *args, input_bytes=None):
     return result.stdout
 
 
-def eligible(path):
+def record_names(root, revision):
+    """조회할 기록 폴더 이름. 작업 트리에 새 폴더가 아직 없어도 그 커밋에 표식 있는 README가 있으면 새 폴더도 본다."""
+    names = records.names(root)
+    if records.NAME in names:
+        return names
+    try:
+        readme = git(root, "cat-file", "blob", f"{revision}:{records.NAME}/{records.README}")
+    except HistoryError:
+        return names
+    return (records.NAME, *names) if records.MARKER.encode("utf-8") in readme[:4096] else names
+
+
+def eligible(path, names=(records.LEGACY,)):
     parts = PurePosixPath(path).parts
-    return (len(parts) > 1 and parts[0] == ".dev"
+    return (len(parts) > 1 and parts[0] in names
             and not any(EXCLUDED.match(part.lstrip("._")) for part in parts[1:-1])
             and parts[-1].lower().endswith(".md")
             and not re.search(r"(?:^|[-_. ])(?:backup|salvage)(?:$|[-_. ])", parts[-1], re.I)
@@ -129,7 +144,7 @@ def contributor(root, revision, path, line):
             "role": "Git line contributor; decision maker unverified"}
 
 
-def working_comparison(root, path, source_sha256, source_size, max_bytes):
+def working_comparison(root, path, source_sha256, source_size, max_bytes, names=(records.LEGACY,)):
     """Git clean filter를 실행하지 않고, 확인한 정규파일의 bytes만 제한해서 비교한다."""
     def result(differs, status, reason=None):
         value = {"status": status}
@@ -138,7 +153,7 @@ def working_comparison(root, path, source_sha256, source_size, max_bytes):
         return differs, value
 
     parts = PurePosixPath(path).parts
-    if not parts or parts[0] != ".dev" or any(part in (".", "..") for part in parts):
+    if not parts or parts[0] not in names or any(part in (".", "..") for part in parts):
         return result(None, "unknown", "outside_project_path")
     if os.name == "nt" and any("\\" in part or ":" in part for part in parts):
         return result(None, "unknown", "unrepresentable_git_path")
@@ -205,7 +220,7 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
     if not root.is_dir():
         raise HistoryError("프로젝트 디렉터리가 존재하지 않습니다")
     if (root / ".svn").is_dir() and not (root / ".git").exists():
-        raise HistoryError("SVN은 이 조회 helper에서 지원하지 않습니다. 커밋된 Git .dev가 필요합니다")
+        raise HistoryError("SVN은 이 조회 helper에서 지원하지 않습니다. 커밋된 Git 작업 기록이 필요합니다")
     if not 1 <= limit <= 20 or not 1 <= max_files <= 2000 or not 1 <= max_bytes <= 1048576:
         raise HistoryError("조회 한도 범위를 벗어났습니다 (limit 1..20, max-files 1..2000, max-bytes 1..1048576)")
     if not terms or len(terms) > 12 or any(not term.strip() or len(term) > 256 or "\0" in term for term in terms):
@@ -216,9 +231,9 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         parsed = PurePosixPath(state_path)
         parts = parsed.parts
         if (len(state_path) > PATH_CHARS or any(char in state_path for char in "\\:\0\r\n")
-                or len(parts) != 3 or parts[0] != ".dev" or parts[-1] != "state.md"
+                or len(parts) != 3 or parts[0] not in (records.NAME, records.LEGACY) or parts[-1] != "state.md"
                 or parsed.as_posix() != state_path or parts[1] == ".." or EXCLUDED.match(parts[1].lstrip("._"))):
-            raise HistoryError("--state-path에는 위치를 확인한 .dev/<작업>/state.md 하나를 넘기세요")
+            raise HistoryError("--state-path에는 위치를 확인한 dev/<작업>/state.md(옛 기록은 .dev/<작업>/state.md) 하나를 넘기세요")
         max_files = 1
     top = Path(git(root, "rev-parse", "--show-toplevel").decode("utf-8").strip()).resolve()
     if top != root:
@@ -228,9 +243,13 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         raise HistoryError("Git ref를 단일 커밋으로 고정할 수 없습니다")
     terms = list(dict.fromkeys(term.strip() for term in terms))
     folded = [term.casefold() for term in terms]
-    tree = parse_tree(git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--", state_path or ".dev"))
+    names = record_names(root, revision)
+    if state_path is not None and state_path.split("/", 1)[0] not in names:
+        raise HistoryError("--state-path의 폴더가 이 프로젝트의 작업 기록 폴더가 아닙니다")
+    tree = parse_tree(git(root, "ls-tree", "-r", "-l", "-z", "--full-tree", revision, "--",
+                          *([state_path] if state_path else names)))
     candidates = [item for item in tree
-                  if (item["path"] == state_path if state_path is not None else eligible(item["path"]))]
+                  if (item["path"] == state_path if state_path is not None else eligible(item["path"], names))]
     candidates.sort(key=lambda item: (not any(term in item["path"].casefold() for term in folded),
                                       document_priority(item["path"]), item["path"]))
     skipped = {"unsupported_path": 0, "non_regular": 0, "oversize": 0,
@@ -297,7 +316,7 @@ def search(project_root, terms, limit=5, max_files=200, max_bytes=131072, ref="H
         match["record_contributor"] = contributor(root, revision, match["path"], match["line"])
         path = match["path"]
         if path not in comparisons:
-            comparisons[path] = (working_comparison(root, path, match["source_sha256"], sizes[path], max_bytes)
+            comparisons[path] = (working_comparison(root, path, match["source_sha256"], sizes[path], max_bytes, names)
                                  if state_path is None else (None, {"status": "not_read_for_state_snapshot"}))
         match["working_tree_differs_from_source"], match["working_tree_comparison"] = comparisons[path]
     limited = total_matches > limit or any(skipped.values())
@@ -332,7 +351,7 @@ def main():
     command.add_argument("--max-files", type=int, default=200)
     command.add_argument("--max-bytes", type=int, default=131072)
     command.add_argument("--ref", default="HEAD")
-    command.add_argument("--state-path", help="결정 기록 폴백으로 조회할 .dev/<작업>/state.md 하나")
+    command.add_argument("--state-path", help="결정 기록 폴백으로 조회할 dev/<작업>/state.md(옛 기록은 .dev/<작업>/state.md) 하나")
     args = parser.parse_args()
     try:
         result = search(args.project_root, args.term, args.limit, args.max_files, args.max_bytes, args.ref, args.state_path)

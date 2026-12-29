@@ -7,6 +7,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "scripts"))
+import gx_records as records  # noqa: E402
+
 for stream in (sys.stdout, sys.stderr):
     try:
         stream.reconfigure(encoding="utf-8")
@@ -229,7 +232,7 @@ def analyze(rows, ledger):
 
 def inspect_project(project_root, plan_path=None):
     root = Path(project_root)
-    plan_path = Path(plan_path) if plan_path else root / ".dev/plan.md"
+    plan_path = Path(plan_path) if plan_path else records.plan_path(root)
     rows = parse(plan_path)
     ledger = []
     for path in sorted((root / "context").glob("*/status.md")):
@@ -254,7 +257,7 @@ def main():
     try:
         if args.revision_of:
             if args.plan:
-                raise ValueError("개정에는 프로젝트의 공유 계획표 .dev/plan.md를 사용합니다.")
+                raise ValueError("개정에는 프로젝트의 공유 계획표(dev/plan.md, 옛 기록은 .dev/plan.md)를 사용합니다.")
             from revision import propose
             result = propose(sys.modules[__name__], args)
         else:

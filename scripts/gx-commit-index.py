@@ -13,12 +13,22 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gx_records as records  # noqa: E402
+
 
 # 런타임·시각화 산출물, 머신 로컬 stash 기록, 작업 브랜치 생성 전 보호 브랜치 결정 기록은 커밋하지 않는다.
 # 질문 대기·모델 기록·로그·증거(dev-sharing.gitignore 런타임 항목)와 이전 버전이 남긴 위험 수용 토큰은 .gitignore 상태와 무관하게 뺀다.
 # porcelain.now(리뷰 판정마다 새로 만드는 비교본)·reports의 태스크 diff 사본은 리뷰 직전에 다시 수집해 재개에 쓰지 않는다.
 # .dev/worktrees 아래 Git 워크트리는 add -A가 gitlink로 담으므로 통째로 뺀다.
 RUNTIME = ['.dev/*/ralph.lock', '.dev/*/iter-*.log', '.dev/*/auto-stash.txt', '.dev/architecture', '.dev/worktrees', '.dev/*/visual/*', '.dev/main/decisions.md', '.dev/master/decisions.md', '.dev/develop/decisions.md', '.dev/trunk/decisions.md', '.dev/*/pending-question.json', '.dev/*/answered-question.json', '.dev/*/.question-lock', '.dev/*/model-dispatches.jsonl', '.dev/*/discarded-question-*.json', '.dev/*/logs/*', '.dev/*/evidence/*', '.dev/*/verify-risk-accepted', '.dev/*/rgr-*-porcelain.now.txt', '.dev/*/reports/*-diff*.txt']
+
+
+def runtime(root):
+    """이 프로젝트에서 커밋하지 않는 기록 폴더 경로. 새 폴더(dev/)가 GX 기록 폴더면 같은 목록을 그 이름으로도 적용한다."""
+    return [name + spec[len(records.LEGACY):] for name in records.names(root) for spec in RUNTIME]
+
+
 # GitHub은 50MiB 초과 파일에 경고하고 100MiB 초과 push를 거부한다. 이보다 큰 .dev 파일(실행 로그 등)은 커밋에서 빼고 알린다.
 LARGE_DEV_FILE = 50 * 1024 * 1024
 # commit 액션이 커밋하지 않는 브랜치(훅 G1과 같다). 저장소 commit 훅(포매터·린트)은 오래 걸릴 수 있다.
@@ -126,11 +136,12 @@ def candidates(root, head):
 
 
 def dev_exclusions(root, candidate_paths, mode):
-    """devArtifacts: local이면 .dev/plan.md 밖 .dev 경로, 모드와 무관하게 LARGE_DEV_FILE 초과 .dev 파일을 뺀다."""
+    """devArtifacts: local이면 작업 계획표 밖의 기록 폴더 경로, 모드와 무관하게 LARGE_DEV_FILE 초과 기록 파일을 뺀다."""
     if mode not in (None, '', 'commit', 'local'):
         raise ValueError('devArtifacts는 commit 또는 local이어야 합니다')
-    dev = sorted(p for p in set(candidate_paths) if p.startswith('.dev/'))
-    local = [p for p in dev if mode == 'local' and p != '.dev/plan.md']
+    names = records.names(root)
+    dev = sorted(p for p in set(candidate_paths) if '/' in p and records.is_record(p, names))
+    local = [p for p in dev if mode == 'local' and p.split('/', 1)[1] != records.PLAN]
     large = [p for p in dev if (root / p).is_file() and (root / p).stat().st_size > LARGE_DEV_FILE]
     return local, large
 
@@ -303,7 +314,7 @@ def preview(root, payload):
         if path in excluded:
             reasons.append('명시 제외')
         if any(path == pattern or path.startswith(pattern.rstrip('/') + '/') or fnmatch.fnmatchcase(path, pattern)
-               for pattern in RUNTIME):
+               for pattern in runtime(root)):
             reasons.append('runtime/시각화 산출물·보호 브랜치 결정 기록')
         if path in local:
             reasons.append('devArtifacts: local — .dev 작업 기록은 이 PC에만 둠')
@@ -417,7 +428,8 @@ def run(payload):
                 staged0, changed0, untracked0 = candidates(root, meta['head'][0])
                 refresh = action == 'refresh-state'
                 if refresh:
-                    state = '.dev/' + meta['head'][1].removeprefix('refs/heads/').replace('/', '-') + '/state.md'
+                    slug = meta['head'][1].removeprefix('refs/heads/').replace('/', '-')
+                    state = (records.work_dir(root, slug) / 'state.md').relative_to(root).as_posix()
                     if state not in staged0:
                         return {'refreshed': False}
                     selected = [state]
@@ -429,7 +441,7 @@ def run(payload):
                 # 명시 제외와 같은 경로로 다뤄 assert-excluded가 커밋 직전에 다시 확인한다.
                 excluded = excluded + [p for p in local + large if p not in excluded]
                 untrack = paths(payload.get('untrack', []))
-                specs = [':(literal)' + p for p in excluded] + RUNTIME
+                specs = [':(literal)' + p for p in excluded] + runtime(root)
                 # add/reset/rm은 실제 index와 분리한다. 실패·중단 시 실제 선택은 그대로다.
                 with tempfile.TemporaryDirectory(prefix='stage-', dir=snapshot) as directory:
                     temporary = Path(directory)
@@ -515,7 +527,7 @@ def run(payload):
                 if refresh:
                     result['refreshed'] = True
             elif action == 'assert-excluded':
-                assert_excluded(root, [':(literal)' + p for p in meta['excludes']] + RUNTIME,
+                assert_excluded(root, [':(literal)' + p for p in meta['excludes']] + runtime(root),
                                 base=meta['head'][0])
                 result = {'excluded': True}
             elif action == 'restore':

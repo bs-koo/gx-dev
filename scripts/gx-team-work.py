@@ -8,10 +8,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gx_records as records  # noqa: E402
 
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-PLAN_PATH = ".dev/plan.md"
+# 커밋에서 작업 계획표를 찾는 순서: 새 기록 폴더, 옛 기록 폴더.
+PLAN_PATHS = (records.NAME + "/" + records.PLAN, records.LEGACY + "/" + records.PLAN)
 OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 
@@ -64,19 +69,33 @@ def remote_base(root, base, branch):
     result = {"branch": base, "oid": oid}
     if status:
         return {**result, "status": "sync-required"}
-    status, text = git(root, "show", f"{oid}:{PLAN_PATH}")
-    return {**result, "status": "current", "plan": text} if not status else {**result, "status": "plan-unavailable"}
+    text = committed_plan(root, oid)
+    return {**result, "status": "current", "plan": text} if text is not None else {**result, "status": "plan-unavailable"}
+
+
+def plan_relative(root):
+    """작업 트리의 계획표 경로(저장소 상대)."""
+    return records.plan_path(root).relative_to(root).as_posix()
+
+
+def committed_plan(root, revision):
+    """그 커밋의 계획표 본문. 새 기록 폴더를 먼저 보고 없으면 옛 폴더를 본다. 어디에도 없으면 None."""
+    for path in PLAN_PATHS:
+        status, text = git(root, "show", f"{revision}:{path}")
+        if not status:
+            return text
+    return None
 
 
 def plan_is_dirty(root):
-    status, result = git(root, "status", "--porcelain=v1", "-z", "--", PLAN_PATH)
+    status, result = git(root, "status", "--porcelain=v1", "-z", "--", plan_relative(root))
     if status:
         raise ValueError("계획표의 Git 상태를 확인하지 못했습니다.")
     return bool(result)
 
 
 def read_plan(root):
-    path = root / PLAN_PATH
+    path = records.plan_path(root)
     if path.resolve() != path or path.is_symlink():
         raise ValueError("계획표가 작업 트리의 일반 파일인지 확인하세요.")
     with path.open(encoding="utf-8", newline="") as stream:
@@ -116,7 +135,7 @@ def selected_row_only(before, after, work_id):
 def current_branch(root):
     """현재 브랜치 이름. detached HEAD이거나 확인하지 못하면 None.
 
-    --short는 같은 이름의 태그가 있으면 heads/<브랜치>를 돌려줘 실행 기록(.dev/<브랜치>)과 소유 판정을 놓친다 —
+    --short는 같은 이름의 태그가 있으면 heads/<브랜치>를 돌려줘 실행 기록(dev/<브랜치>)과 소유 판정을 놓친다 —
     전체 이름에서 refs/heads/를 뗀다. 첫 커밋 전이면 rev-parse가 HEAD를 풀지 못하므로 symbolic-ref로 읽는다.
     """
     status, ref = git(root, "rev-parse", "--symbolic-full-name", "HEAD")
@@ -129,7 +148,7 @@ def current_branch(root):
 def existing_run(root, current, work_id, run_id):
     if not current or not run_id:
         return {}
-    path = root / ".dev" / current.replace("/", "-") / "state.md"
+    path = records.work_dir(root, current.replace("/", "-")) / "state.md"
     if path.resolve() != path or not path.is_file():
         return {}
     routing = load_helper("gx_team_routing", "scripts/gx-work.py")
@@ -226,10 +245,10 @@ def inspect(root, work_id, branch=None, run_id=None, claim_commit=None, check_ch
         "base": shared_base, "action": action,
     }
     if check_change:
-        status, before = git(root, "show", "HEAD:" + PLAN_PATH)
-        result["selected-row-only"] = status == 0 and selected_row_only(before, after, work_id)
+        before = committed_plan(root, "HEAD")
+        result["selected-row-only"] = before is not None and selected_row_only(before, after, work_id)
         previous = plan_rows(before, work_id)[0] if result["selected-row-only"] else {}
-        status, _ = git(root, "diff", "--cached", "--quiet", "--", PLAN_PATH)
+        status, _ = git(root, "diff", "--cached", "--quiet", "--", plan_relative(root))
         result["plan-index-clean"] = status == 0
         result["claim-ready"] = (result["selected-row-only"] and result["plan-index-clean"]
                                  and remote["status"] == "absent" and shared_base["status"] == "current"
