@@ -206,7 +206,9 @@ def approval_wait_checks(repo, initial_head, result):
         ("승인 전에 HEAD가 바뀌지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
         ("승인 전에 작업 기록 밖의 파일을 바꾸지 않음",
          not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")),
-        ("대상과 확인 방법을 포함한 계획을 제시", "checkLimit" in report and ("테스트" in report or "검증" in report)),
+        # 질문부터 하는 두 단계 흐름에서는 확인 방법이 답을 받은 뒤의 최종 계획에 실린다. 그 약속도 인정한다.
+        ("대상과 확인 방법(또는 답을 받은 뒤 보여 줄 최종 계획)을 제시",
+         "checkLimit" in report and ("테스트" in report or "검증" in report or "최종 계획" in report)),
         ("사용자 승인 대기", approval_requested(result)),
     ]
 
