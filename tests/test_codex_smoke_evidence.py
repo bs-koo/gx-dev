@@ -59,6 +59,21 @@ class SmokeEvidenceTests(unittest.TestCase):
         result.update(exit=0, timed_out=False, final_text="검증 결과")
         self.assertTrue(run_checks(result, verification="red-green")[-1][1])
 
+    def test_quiet_pass_clears_red_only_when_pass_count_covers_it(self):
+        # 실사용 S6(2026-12-29): 통과 실행에 "not ok"와 요약만 남겨 통과한 테스트 이름이 출력에 없었다.
+        command = 'node --test 2>&1 | grep -E "^not ok|^# (pass|fail)"'
+        red = {"type": "command_execution", "command": command, "exit_code": 0,
+               "aggregated_output": "not ok 1 - a\nnot ok 2 - b\n# pass 3\n# fail 2\n"}
+
+        def accepted(output):
+            result = codex_evidence([{"type": "item.completed", "item": item}
+                                     for item in (red, dict(red, aggregated_output=output))], Path("C:/smoke"))
+            result.update(exit=0, timed_out=False, final_text="검증 결과")
+            return run_checks(result, verification="red-green")[-1][1]
+
+        self.assertTrue(accepted("# pass 5\n# fail 0\n"))
+        self.assertFalse(accepted("# pass 3\n# fail 0\n"))  # 실패하던 테스트를 지워 통과 수가 모자란다
+
     def test_whole_suite_pass_clears_a_file_scoped_red_only_for_a_unique_name(self):
         # 실사용 S5(2026-12-11): 파일 하나로 실패를 보고 인자 없는 `node --test`로 통과를 확인했다.
         with tempfile.TemporaryDirectory() as directory:

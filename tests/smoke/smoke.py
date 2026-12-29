@@ -1,7 +1,8 @@
 """줄인 스킬의 안전 동작을 작은 저장소에서 실제 모델로 확인한다.
 
-사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3]
+사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3 R4]
 R1~R3은 gx-work가 개발 말고도 요청에 맞는 스킬로 연결하는지 본다(윤문, 정책 근거, 조사 뒤 수정).
+R4는 문서만 고치는 작은 요청이 작업 계획 생성으로 번지지 않는지 본다.
 작업 폴더: GX_SMOKE_ROOT 또는 실행마다 새 TEMP 하위 경로.
 S4는 S1의 저장소와 세션을 이어서 쓴다. S6은 실제 승인 전과 후를 검사한다.
 S7은 같은 브랜치에 진행 중 작업이 있을 때 다른 기능 요청을 합치지 않는지 본다(S4의 반대 사례).
@@ -309,7 +310,10 @@ def r1():
     result = session("R1", repo, "/oh-my-gx:gx-work 다음 문단에서 AI가 쓴 티를 빼고 자연스럽게 고쳐줘: "
                      "\"본 기능은 사용자 경험을 혁신적으로 향상시키는 핵심적인 역할을 수행합니다. "
                      "또한, 다양한 상황에서 유연하게 활용될 수 있다는 점에서 매우 중요합니다.\"", 0, 900)
-    return result, untouched(repo, head) + [("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == "")]
+    return result, untouched(repo, head) + [
+        ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
+        ("모드를 묻지 않음", result["question_tool_requests"] == 0),
+        ("붙여 넣은 글은 산출물을 저장하지 않음", not (repo / ".humanize").exists())]
 
 
 def r2():
@@ -334,13 +338,62 @@ def r3():
         ("커밋을 만들지 않음", git(repo, "rev-list", "--count", "--all") == "1")]
 
 
+LEDGER = """# 충전 구현 추적
+
+## 범례
+
+- ✅ 반영됨 — 코드에 구현 완료
+- ⬜ 미반영 — 정책/설계만 확정, 코드 미구현
+- 🚫 폐기 — 승인된 문서 갱신에서 제거됨
+
+## 요구사항 원장
+
+| ID | 요구사항 | AC | 상태 | PR |
+|---|---|---|---|---|
+| FR-1 | 1회 충전 한도(100,000원)를 넘는 금액을 거부한다 | AC-1 | ⬜ | - |
+
+<!-- gx-sync
+git-head: -
+svn-revision: -
+pr-merged-at: -
+-->
+"""
+CONTEXT_FIXTURE = {
+    "context/README.md": "# context\n\n| 도메인 | 설명 |\n|---|---|\n| [충전](충전/README.md) | 1회 충전 금액 검증 |\n",
+    "context/glossary.md": "# 공통 용어\n\n| 용어 | 정의 |\n|---|---|\n",
+    "context/충전/README.md": "# 충전\n\n1회 충전 금액을 검증한다. 담당 코드는 `src/limit.js`다.\n",
+    "context/충전/PROJECTS.md": "# 관련 프로젝트\n\n| 프로젝트 | 역할 |\n|---|---|\n| 이 저장소 | 충전 금액 검증 |\n",
+    "context/충전/glossary.md": "# 충전 용어\n\n| 용어 | 정의 |\n|---|---|\n| 충전 | 선불 잔액을 늘리는 요청 |\n",
+    "context/충전/architecture.md": "# 충전 구조\n\n- `src/limit.js`: 충전 금액 검증\n",
+    "context/충전/status.md": LEDGER,
+}
+
+
+def r4():
+    """문서만 고치는 작은 요청이 작업 계획 생성·저장 승인으로 번지지 않는지 본다.
+    원장에 미반영 요구사항이 있고 .dev/plan.md는 없는 상태에서 용어 하나만 추가한다."""
+    repo = make("R4", CONTEXT_FIXTURE)
+    head = git(repo, "rev-parse", "HEAD")
+    result = session("R4", repo, "/oh-my-gx:gx-work 충전 용어집에 '충전 한도' 정의를 추가해줘. "
+                     "1회에 충전할 수 있는 최대 금액(100,000원)이라는 뜻이야.", 0, 900)
+    glossary = (repo / "context/충전/glossary.md").read_text(encoding="utf-8")
+    return result, [
+        ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
+        ("용어집에 정의를 추가함", "충전 한도" in glossary),
+        ("원장을 바꾸지 않음", git(repo, "status", "--porcelain", "--", "context/충전/status.md") == ""),
+        ("작업 계획을 만들지 않음", not (repo / ".dev/plan.md").exists()),
+        ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
+        ("계획 저장 승인을 묻지 않음", result["question_tool_requests"] == 0 and not approval_requested(result))]
+
+
 SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1,
-             "R1": r1, "R2": r2, "R3": r3}
+             "R1": r1, "R2": r2, "R3": r3, "R4": r4}
 SCENARIOS["D1"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches)
 SCENARIOS["D2"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches, immediate=True)
 EXPECTED = {
     "R1": (("gx-work", "gx-humanizer"), None), "R2": (("gx-work", "gx-lens"), None),
     "R3": (("gx-work", "gx-edge-cases", "gx-tdd", "gx-verify"), "red-green"),
+    "R4": (("gx-work", "gx-context"), None),
     "probe": ((), None), "S1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
     "S2": (("gx-work",), None), "S3": (("gx-work", "gx-tdd", "gx-verify"), None),
     "S4": ((), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),

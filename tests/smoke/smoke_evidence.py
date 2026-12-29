@@ -87,9 +87,9 @@ def _node_result(command, output, exited_ok, cwd=None):
             return None
     executed = re.findall(r"(?m)^# tests[ \t]+(\d+)[ \t]*\r?$", output)
     failed = re.findall(r"(?m)^# fail[ \t]+(\d+)[ \t]*\r?$", output)
+    passed_count = re.findall(r"(?m)^# pass[ \t]+(\d+)[ \t]*\r?$", output)
     if not executed:
         # grep으로 출력을 거르면 "# tests" 줄이 빠진다. 같은 실행의 "# pass"·"# fail" 요약이 하나씩 있으면 그 합을 실행 수로 본다.
-        passed_count = re.findall(r"(?m)^# pass[ \t]+(\d+)[ \t]*\r?$", output)
         if len(passed_count) == 1 and len(failed) == 1:
             executed = [str(int(passed_count[0]) + int(failed[0]))]
     if len(executed) != 1 or len(failed) != 1 or not int(executed[0]):
@@ -98,7 +98,7 @@ def _node_result(command, output, exited_ok, cwd=None):
         return None
     status = "failed" if int(failed[0]) else "passed"
     # Node TAP의 하위 테스트는 같은 이름이라도 상위 suite 경로로 구별한다.
-    parents, passed, failures = {}, [], []
+    parents, passed, failures, ok_lines = {}, [], [], 0
     for line in output.splitlines():
         subtest = re.match(r"^( *)# Subtest: (.+)$", line)
         if subtest:
@@ -107,12 +107,16 @@ def _node_result(command, output, exited_ok, cwd=None):
             parents[depth] = subtest[2]
             continue
         case = re.match(r"^( *)(not ok|ok) \d+ - (.+)$", line)
+        ok_lines += bool(case and case[2] == "ok")
         if not case or re.search(r"\s+#\s*(skip|todo)\b", case[3], re.I):
             continue
         name = [name for level, name in sorted(parents.items()) if level < len(case[1])]
         (failures if case[2] == "not ok" else passed).append([*name, case[3]])
     scope = _test_scope(body, cwd) if len(failures) >= int(failed[0]) else None
-    return {"status": status, "scope": scope, "failed": failures, "passed": passed}
+    # counts는 통과한 테스트 이름이 출력에 없을 때(실패 줄과 요약만 남긴 실행) _red_green이 쓴다.
+    counts = {"executed": int(executed[0]), "passed": int(passed_count[0]) if len(passed_count) == 1 else None,
+              "ok_lines": ok_lines}
+    return {"status": status, "scope": scope, "failed": failures, "passed": passed, "counts": counts}
 
 
 def _tool_output(content):
@@ -252,7 +256,8 @@ def _red_green(runs):
             if not run["scope"] or not run["failed"] or any(identities[tuple(name)] != 1 for name in run["failed"]):
                 return False
             prefix, files = _runner_scope(run["scope"])
-            outstanding += [(prefix, files, tuple(name)) for name in run["failed"]]
+            total = (run.get("counts") or {}).get("executed") or 0
+            outstanding += [(prefix, files, tuple(name), total) for name in run["failed"]]
             observed_red = True
         elif run["scope"]:
             prefix, files = _runner_scope(run["scope"])
@@ -263,8 +268,17 @@ def _red_green(runs):
                 return name in once or (len(name) == 1 and TEST_FILE_NAME.fullmatch(name[0]) is not None
                                         and (not files or _path(name[0]) in files))
 
-            outstanding = [(p, f, name) for p, f, name in outstanding
-                           if not (p == prefix and _covers(f, files) and resolved(name))]
+            # 통과 실행의 출력에 ok 줄이 하나도 없으면("not ok"와 요약만 남긴 경우) 이름으로 대조할 수 없다. 그때는 같은 범위에서
+            # 통과 수(# pass, 건너뛴 테스트 제외)가 실패 실행의 전체 실행 수 이상이면 해소로 본다. 실패하던 테스트를 지우거나
+            # 건너뛰게 바꿔 통과시킨 경우는 통과 수가 모자라 걸러진다. 이름이 보이는 실행에는 적용하지 않는다.
+            counts = run.get("counts") or {}
+            quiet = counts.get("ok_lines") == 0 and counts.get("passed") is not None
+
+            def cleared(name, total):
+                return resolved(name) or (quiet and total > 0 and counts["passed"] >= total)
+
+            outstanding = [(p, f, name, total) for p, f, name, total in outstanding
+                           if not (p == prefix and _covers(f, files) and cleared(name, total))]
     return observed_red and not outstanding
 
 

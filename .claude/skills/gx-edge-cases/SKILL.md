@@ -32,7 +32,7 @@ Codex에서는 [Codex 실행 규약](../gx-work/references/codex-runtime.md)을 
 
 1. 지정한 파일·디렉토리를 우선한다. 기능이나 사례만 주어지면 변경 목록과 저장소 검색에서 관련 진입점과 테스트를 좁힌다. 파일이나 기능이 명확하면 Git 비교 기준 없이도 지정 범위를 조사할 수 있다.
 2. Git 프로젝트에서는 `git --no-optional-locks status --short`로 상태를 확인한다. 이어지는 Git 조회도 `git --no-optional-locks` 뒤에 `status`·`rev-parse`·`merge-base`·`diff`·`ls-files`·`show`·`log`만 붙여 실행하고, 브랜치 존재와 현재 브랜치도 `rev-parse`로 확인한다. `--base <ref>`가 있으면 `rev-parse --verify --end-of-options '<ref>^{commit}'`으로 확정한 커밋을 `merge-base HEAD <커밋>`에 전달한다. 지정한 ref가 유효하지 않거나 공통 조상을 읽을 수 없으면 범위 오류를 알리고 해당 비교를 중단한다.
-3. 기준을 지정하지 않은 기능 브랜치에서는 gx-pull-request가 대상 브랜치를 정하는 순서(아래 1~4)로 유효한 첫 기준을 쓴다.
+3. 기준을 지정하지 않은 기능 브랜치에서는 아래 순서로 유효한 첫 기준을 쓴다. 1~4는 gx-pull-request가 대상 브랜치를 정하는 순서와 같고, 5는 여기에만 있는 마지막 후보다.
    1. `.dev/{branch-slug}/state.md`의 `base`. 브랜치명의 `/`를 `-`로 치환한 경로를 읽고, `branch`가 적혀 있으면 현재 브랜치와 일치하는지 확인한다.
    2. `.claude/config.json`의 `conventions.baseBranch`.
    3. `main`, `master`, `develop` 중 하나만 있으면 그 브랜치.
