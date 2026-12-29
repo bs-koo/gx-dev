@@ -18,7 +18,7 @@ class TestExecutionContractTests(unittest.TestCase):
         return (ROOT / '.claude/skills' / relative).read_text(encoding='utf-8')
 
     def test_composite_hint_example_runs_once_from_repository_root(self):
-        hints = self.read('gx-setup/references/project-type-hints.md')
+        hints = self.read('gx-verify/references/project-type-hints.md')
         block = hints.split('## 복합 타입', 1)[1].split('```json', 1)[1].split('```', 1)[0]
         types = json.loads('{' + block.strip() + '}')
         spec = importlib.util.spec_from_file_location('test_plan_hint', HELPER)

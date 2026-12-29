@@ -74,7 +74,10 @@ class CommitRunInputExclusionTests(unittest.TestCase):
 LEGACY_MARKERS = ("제거", "레거시", "기존 gx-dev", "pipeline: gx-dev", "구버전")
 CURRENT_GUIDES = (
     COMMIT, PULL_REQUEST,
-    *sorted((SKILLS / "gx-setup").rglob("*.md")),
+    *sorted((SKILLS / "gx-pull-request").rglob("*.md")),
+    SKILLS / "gx-work/references/settings.md",
+    SKILLS / "gx-verify/references/project-types.md",
+    SKILLS / "gx-verify/references/project-type-hints.md",
     *sorted((SKILLS / "gx-edge-cases").rglob("*.md")),
     *sorted((SKILLS / "gx-visualize").rglob("*.md")),
     *sorted((ROOT / "agents").glob("*.md")),

@@ -20,9 +20,9 @@ allowed-tools: ["Bash(python *)", "Bash(python3 *)", "Bash(git *)", "Bash(svn *)
 ## 구현과 검증
 
 - 보호 브랜치(main, master, develop)에서 코드를 바꾸지 않는다. 작업 브랜치 이름은 config의 `conventions.branchFormat`을 따른다. 기존 미커밋 변경·stash·다른 작업의 기록을 보존한다.
-- 바뀐 동작별로 **실패를 직접 확인한 뒤 구현**한다. 기대한 동작 때문에 실패한 테스트 이름을 출력에서 확인하고, 그 테스트가 구현 뒤 같은 명령·범위에서 통과해야 한다. 컴파일·실행기 오류는 먼저 해결하되, 대상 시그니처가 없으면 구현 쪽이 빈 뼈대를 만들어 실패를 확인·기록한다. 테스트 기대값을 약화하지 않는다. 문구·스타일처럼 동작이 그대로면 관련 테스트를 새로 요구하지 않는다.
-- 공용 코드와 계약을 바꿨으면 직접 소비하는 쪽도 확인한다. 계획·디버깅·리뷰 대응도 이 흐름으로 하고, 맡길 때는 `oh-my-gx:` 역할(실패 테스트 red-writer, 구현·지적 수정 implementer, 넓은 조사 researcher)만 쓴다. 다른 플러그인 스킬·에이전트는 사용자가 지정할 때만 쓴다. 역할·리뷰 보고는 작업 기록 폴더 `reports/`에 둔다. RED 역할에는 승인된 동작·경계·공개 계약과 관련 테스트 명령만 넘긴다.
-- 고영향 변경은 `oh-my-gx:reviewer`가 인수 기준·결정 원문과 변경을 대조하고 이를 어기는 반례를 찾는다. diff 전달·지적 처리는 [독립 리뷰](references/review.md)를 따른다. 시나리오가 있는 `[동작결함]`은 red-writer 실패 테스트로 재현될 때만 고치고, 기대값 근거가 없으면 사용자에게 묻는다.
+- 관련 동작을 테스트 명령 한 번으로 확인할 묶음으로 나누고, 묶음마다 **실패를 직접 확인한 뒤 구현**한다. 실패한 테스트 이름을 출력에서 확인하고, 구현 뒤 같은 명령·범위로 통과해야 한다. 실패를 못 본 동작은 '실패 미확인'으로 기록·보고한다. 테스트 기대값을 약화하지 않는다. 문구·스타일처럼 동작이 그대로면 테스트를 새로 요구하지 않는다. 묶음·순서·위임·표기는 [실행 방식](references/execution.md)을 따른다.
+- 공용 코드와 계약을 바꿨으면 직접 소비하는 쪽도 확인한다. 코드 수정·테스트 실행은 **한 번에 하나**만 한다. 읽기 전용 조사·비판·리뷰는 함께 맡겨도 된다. 계획·디버깅·리뷰 대응도 이 흐름으로 하고, 구현은 `oh-my-gx:implementer`, 조사는 `oh-my-gx:researcher`에만 맡긴다. 다른 플러그인 스킬·에이전트는 사용자가 지정할 때만 쓴다. 역할 보고는 작업 기록 폴더 `reports/`에 둔다.
+- 설계 비판을 거친 변경과 고영향 변경은 `oh-my-gx:reviewer`가 인수 기준·결정 원문과 변경을 대조하고 이를 어기는 반례를 찾는다. diff 전달·지적 처리는 [독립 리뷰](references/review.md)를 따른다. 시나리오가 있는 `[동작결함]`은 red-writer 실패 테스트로 재현될 때만 고치고, 기대값 근거가 없으면 사용자에게 묻는다.
 - 마지막에 `oh-my-gx:gx-verify`로 관련 테스트·빌드를 실행한다. 인수 기준마다 실행한 테스트나 실제 확인 결과를 연결하고, 미충족·미확인은 구별해 보고한다. 화면 테스트에는 [프론트엔드 테스트](references/frontend-testing.md), 모의 동작만 검증할 위험이 있으면 [테스트 안티패턴](references/testing-anti-patterns.md)을 읽는다.
 - 기본 종료점은 검증하고 보고하는 데까지다. 커밋·push·PR은 요청 또는 `workflowDefaults.stopAt`이 정한 범위에서 `oh-my-gx:gx-commit`·`oh-my-gx:gx-pull-request`로 진행한다. SVN 커밋은 사용자가 직접 한다.
 
@@ -34,15 +34,15 @@ allowed-tools: ["Bash(python *)", "Bash(python3 *)", "Bash(git *)", "Bash(svn *)
 
 ```yaml
 pipeline: gx-tdd
-status: in_progress     # completed, cancelled
-verify-status: pending  # passed
+status: in_progress # completed, cancelled
+verify-status: pending # passed
 verify-fingerprint: ""
-run-id: "20261207-153000-delete-timeout"   # 날짜-시각-영문이름
+run-id: "20261207-153000-delete-timeout" # 날짜-시각-영문이름
 goal: "건물 일괄 삭제 실패 수정"
-stop-at: verify         # commit, pr
+stop-at: verify # commit, pr
 branch: fix/delete-timeout
-base: develop           # 브랜치 기준, PR 대상
-work-id: W150           # W 작업일 때만
+base: develop # 브랜치 기준, PR 대상
+work-id: W150 # W 작업일 때만
 current-step: "원인 확인, 수정 전"
 ```
 

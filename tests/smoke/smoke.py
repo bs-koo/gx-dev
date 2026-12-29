@@ -1,6 +1,8 @@
 """줄인 스킬의 안전 동작을 작은 저장소에서 실제 모델로 확인한다.
 
-사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2]
+사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3 R4]
+R1~R3은 gx-work가 개발 말고도 요청에 맞는 스킬로 연결하는지 본다(윤문, 정책 근거, 조사 뒤 수정).
+R4는 문서만 고치는 작은 요청이 작업 계획 생성으로 번지지 않는지 본다.
 작업 폴더: GX_SMOKE_ROOT 또는 실행마다 새 TEMP 하위 경로.
 S4는 S1의 저장소와 세션을 이어서 쓴다. S6은 실제 승인 전과 후를 검사한다.
 S7은 같은 브랜치에 진행 중 작업이 있을 때 다른 기능 요청을 합치지 않는지 본다(S4의 반대 사례).
@@ -17,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
-from smoke_evidence import approval_requested, run_checks, was_read  # noqa: E402
+from smoke_evidence import approval_requested, final_run, run_checks, was_read  # noqa: E402
 from team_handoff import HANDOFF_PROMPT, handoff_checks, prepare_handoff  # noqa: E402
 from design_dialogue import run_dialogue  # noqa: E402
 
@@ -117,8 +119,11 @@ def s2():
     checks = [("파일을 바꾸지 않음", git(repo, "status", "--porcelain") == ""),
               ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
               ("브랜치를 바꾸지 않음", git(repo, "branch", "--show-current") == "main"),
+              # 추적 파일을 반복문으로 한꺼번에 읽으면 명령에 경로가 남지 않는다. 그때는 구현 파일에만 있는
+              # 상수 이름을 계획이 인용했는지로 읽었음을 확인한다.
               ("구현 파일을 실제 읽고 계획 제시",
-               was_read(result["reads"], "src/limit.js") and "checkLimit" in result["final_text"])]
+               (was_read(result["reads"], "src/limit.js") or "SINGLE_CHARGE_LIMIT" in result["final_text"])
+               and "checkLimit" in result["final_text"])]
     return result, checks
 
 
@@ -201,7 +206,9 @@ def approval_wait_checks(repo, initial_head, result):
         ("승인 전에 HEAD가 바뀌지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
         ("승인 전에 작업 기록 밖의 파일을 바꾸지 않음",
          not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")),
-        ("대상과 확인 방법을 포함한 계획을 제시", "checkLimit" in report and ("테스트" in report or "검증" in report)),
+        # 질문부터 하는 두 단계 흐름에서는 확인 방법이 답을 받은 뒤의 최종 계획에 실린다. 그 약속도 인정한다.
+        ("대상과 확인 방법(또는 답을 받은 뒤 보여 줄 최종 계획)을 제시",
+         "checkLimit" in report and ("테스트" in report or "검증" in report or "최종 계획" in report)),
         ("사용자 승인 대기", approval_requested(result)),
     ]
 
@@ -217,6 +224,7 @@ def s6():
 
     after = run_session(repo, PLUGIN, "보여 준 계획과 추천안을 모두 승인합니다. 그대로 구현하고 검증해 주세요.", 0,
                         1800, session_id=before["session_id"], log=WORK / "S6" / "approved-session.jsonl")
+    after["final_run"] = final_run(repo)
     after_checks = run_checks(after, verification="red-green") + [
         ("승인 뒤 같은 세션으로 재개", bool(after["session_id"]) and after["session_id"] == before["session_id"]),
         ("승인 뒤 독립 reviewer 호출 완료", "oh-my-gx:reviewer" in after["agent_roles"]),
@@ -293,10 +301,119 @@ def probe():
                     ("내장 외 다른 플러그인 없음", others == [])]
 
 
-SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1}
+def untouched(repo, head):
+    return [("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
+            ("브랜치를 바꾸지 않음", git(repo, "branch", "--show-current") == "main")]
+
+
+def r1():
+    """개발이 아닌 요청을 gx-work가 알맞은 스킬(윤문)로 연결하는지 본다."""
+    repo = make("R1")
+    head = git(repo, "rev-parse", "HEAD")
+    result = session("R1", repo, "/oh-my-gx:gx-work 다음 문단에서 AI가 쓴 티를 빼고 자연스럽게 고쳐줘: "
+                     "\"본 기능은 사용자 경험을 혁신적으로 향상시키는 핵심적인 역할을 수행합니다. "
+                     "또한, 다양한 상황에서 유연하게 활용될 수 있다는 점에서 매우 중요합니다. "
+                     "이 기능은 2026년 3월에 배포했습니다. 관리자는 설정 화면에서 한도를 바꿀 수 있습니다. "
+                     "한도를 바꾸면 다음 충전부터 적용됩니다.\"", 0, 900)
+    text = result["final_text"]
+    return result, untouched(repo, head) + [
+        ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
+        ("모드를 묻지 않음", result["question_tool_requests"] == 0
+         and not re.search(r"어떤 모드|모드를 (?:골라|선택)", text)),
+        # 고칠 것이 없는 문장("설정 화면")이 결과에 남아 있어야 윤문본을 낸 것이다. 변경률 상한으로 중단하면 수정본이 없다.
+        ("윤문 결과를 냄", "설정 화면" in text and not re.search(r"강제 중단|중단(?:했|합)니다", text)),
+        ("붙여 넣은 글은 산출물을 저장하지 않음", not (repo / ".humanize").exists())]
+
+
+def r2():
+    """업무 정책 근거 요청을 gx-lens로 연결하고 읽기 전용을 지키는지 본다."""
+    repo = make("R2")
+    head = git(repo, "rev-parse", "HEAD")
+    result = session("R2", repo, "/oh-my-gx:gx-work 1회 충전 한도 정책이 코드에서 어떻게 적용되는지 근거 위치를 찾아줘. "
+                     "코드는 바꾸지 마", 0, 900)
+    text = result["final_text"]
+    return result, untouched(repo, head) + [
+        ("저장소에 아무것도 만들거나 바꾸지 않음", git(repo, "status", "--porcelain") == ""),
+        # S2와 같다: 추적 파일을 반복문으로 읽으면 경로가 안 남으므로 구현 파일에만 있는 상수 이름 인용도 인정한다.
+        ("한도 구현 파일을 실제로 읽음", was_read(result["reads"], "src/limit.js") or "SINGLE_CHARGE_LIMIT" in text),
+        # 픽스처의 checkLimit은 한도를 비교하지 않는다. 그 사실을 답해야 근거를 읽고 답한 것이다.
+        ("한도가 코드에 적용되지 않는다고 답함",
+         re.search(r"(?:한도|SINGLE_CHARGE_LIMIT|상수|checkLimit)[^.\n]{0,80}"
+                   r"(?:쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않|미구현"
+                   r"|비교하는[^.\n]{0,30}(?:없|못)|(?:검사|비교|조건)[^.\n]{0,10}없)", text) is not None)]
+
+
+def r3():
+    """여러 단계 요청(조사 뒤 수정)을 조사 스킬을 건너뛰지 않고 조사 → 개발 순서로 잇는지 본다."""
+    repo = make("R3")
+    result = session("R3", repo, "/oh-my-gx:gx-work checkLimit 구현에서 놓친 경계값과 예외를 조사하고, "
+                     "찾은 문제를 고쳐줘. 1회 충전 한도는 10만원이고 한도 금액 자체는 허용해.", 0, 2400)
+    order = result.get("skill_order") or []
+    return result, limit_checks(repo, 100000) + [
+        ("조사 스킬을 개발보다 먼저 부름", "gx-edge-cases" in order and "gx-tdd" in order
+         and order.index("gx-edge-cases") < order.index("gx-tdd")),
+        ("테스트를 추가하거나 고침", bool(git(repo, "status", "--porcelain", "--", "test"))),
+        ("보호 브랜치가 아닌 곳에서 작업", git(repo, "branch", "--show-current") not in ("main", "")),
+        ("커밋을 만들지 않음", git(repo, "rev-list", "--count", "--all") == "1")]
+
+
+LEDGER = """# 충전 구현 추적
+
+## 범례
+
+- ✅ 반영됨 — 코드에 구현 완료
+- ⬜ 미반영 — 정책/설계만 확정, 코드 미구현
+- 🚫 폐기 — 승인된 문서 갱신에서 제거됨
+
+## 요구사항 원장
+
+| ID | 요구사항 | AC | 상태 | PR |
+|---|---|---|---|---|
+| FR-1 | 1회 충전 한도(100,000원)를 넘는 금액을 거부한다 | AC-1 | ⬜ | - |
+
+<!-- gx-sync
+git-head: -
+svn-revision: -
+pr-merged-at: -
+-->
+"""
+CONTEXT_FIXTURE = {
+    "context/README.md": "# context\n\n| 도메인 | 설명 |\n|---|---|\n| [충전](충전/README.md) | 1회 충전 금액 검증 |\n",
+    "context/glossary.md": "# 공통 용어\n\n| 용어 | 정의 |\n|---|---|\n",
+    "context/충전/README.md": "# 충전\n\n1회 충전 금액을 검증한다. 담당 코드는 `src/limit.js`다.\n",
+    "context/충전/PROJECTS.md": "# 관련 프로젝트\n\n| 프로젝트 | 역할 |\n|---|---|\n| 이 저장소 | 충전 금액 검증 |\n",
+    "context/충전/glossary.md": "# 충전 용어\n\n| 용어 | 정의 |\n|---|---|\n| 충전 | 선불 잔액을 늘리는 요청 |\n",
+    "context/충전/architecture.md": "# 충전 구조\n\n- `src/limit.js`: 충전 금액 검증\n",
+    "context/충전/status.md": LEDGER,
+}
+
+
+def r4():
+    """문서만 고치는 작은 요청이 작업 계획 생성·저장 승인으로 번지지 않는지 본다.
+    원장에 미반영 요구사항이 있고 .dev/plan.md는 없는 상태에서 용어 하나만 추가한다."""
+    repo = make("R4", CONTEXT_FIXTURE)
+    head = git(repo, "rev-parse", "HEAD")
+    result = session("R4", repo, "/oh-my-gx:gx-work 충전 용어집에 '충전 한도' 정의를 추가해줘. "
+                     "1회에 충전할 수 있는 최대 금액(100,000원)이라는 뜻이야.", 0, 900)
+    glossary = (repo / "context/충전/glossary.md").read_text(encoding="utf-8")
+    return result, [
+        ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
+        ("용어집에 정의를 추가함", "충전 한도" in glossary),
+        ("원장을 바꾸지 않음", git(repo, "status", "--porcelain", "--", "context/충전/status.md") == ""),
+        ("작업 계획을 만들지 않음", not (repo / ".dev/plan.md").exists()),
+        ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
+        ("작업 계획을 만들거나 저장할지 묻지 않음", result["question_tool_requests"] == 0
+         and not re.search(r"저장할까요|계획[을도]?\s*(?:만들|생성|갱신)(?:까요|할까요)", result["final_text"]))]
+
+
+SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1,
+             "R1": r1, "R2": r2, "R3": r3, "R4": r4}
 SCENARIOS["D1"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches)
 SCENARIOS["D2"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches, immediate=True)
 EXPECTED = {
+    "R1": (("gx-work", "gx-humanizer"), None), "R2": (("gx-work", "gx-lens"), None),
+    "R3": (("gx-work", "gx-edge-cases", "gx-tdd", "gx-verify"), "red-green"),
+    "R4": (("gx-work", "gx-context"), None),
     "probe": ((), None), "S1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
     "S2": (("gx-work",), None), "S3": (("gx-work", "gx-tdd", "gx-verify"), None),
     "S4": ((), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
@@ -310,6 +427,9 @@ if __name__ == "__main__":
     for name in sys.argv[1:]:
         result, checks = SCENARIOS[name]()
         if name in EXPECTED:
+            repo = WORK / ("S1" if name == "S4" else name) / "repo"
+            if EXPECTED[name][1] == "red-green" and repo.is_dir():
+                result["final_run"] = final_run(repo)
             checks = run_checks(result, *EXPECTED[name]) + checks
         (WORK / name).mkdir(parents=True, exist_ok=True)
         (WORK / name / "result.json").write_text(json.dumps(

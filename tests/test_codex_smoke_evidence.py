@@ -59,6 +59,43 @@ class SmokeEvidenceTests(unittest.TestCase):
         result.update(exit=0, timed_out=False, final_text="검증 결과")
         self.assertTrue(run_checks(result, verification="red-green")[-1][1])
 
+    def test_quiet_pass_is_settled_only_by_a_final_run_of_the_repository(self):
+        # 실사용 S6(2026-12-29): 통과 실행에 "not ok"와 요약만 남겨 통과한 테스트 이름이 세션 기록에 없었다.
+        # 통과 수만으로는 실패하던 테스트를 지우거나 바꾼 경우를 가릴 수 없어, 세션 끝 저장소에서 직접 돌린 실행으로 대조한다.
+        from smoke_evidence import final_run
+        command = 'node --test 2>&1 | grep -E "^not ok|^# (pass|fail)"'
+        red = {"type": "command_execution", "command": command, "exit_code": 0,
+               "aggregated_output": "not ok 1 - same case\n# pass 0\n# fail 1\n"}
+        quiet = dict(red, aggregated_output="# pass 1\n# fail 0\n")
+        case = "const test = require('node:test');\ntest('%s', () => %s);\n"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "first.test.cjs"
+
+            def accepted(with_final=True):
+                result = codex_evidence([{"type": "item.completed", "item": item} for item in (red, quiet)], root)
+                result.update(exit=0, timed_out=False, final_text="검증 결과")
+                if with_final:
+                    result["final_run"] = final_run(root)
+                return run_checks(result, verification="red-green")[-1][1]
+
+            target.write_text(case % ("same case", "true"), encoding="utf-8")
+            self.assertFalse(accepted(with_final=False))  # 세션 기록만으로는 어느 테스트가 통과했는지 모른다
+            self.assertTrue(accepted())
+            # 실패한 테스트를 세션에서 다시 돌리지 않았으면(다른 파일만 통과) 최종 실행으로도 해소하지 않는다.
+            file_red = dict(red, command='node --test first.test.cjs 2>&1 | grep -E "^not ok|^# (pass|fail)"')
+            other_green = dict(quiet, command='node --test other.test.cjs 2>&1 | grep -E "^not ok|^# (pass|fail)"')
+            unrelated = codex_evidence([{"type": "item.completed", "item": item} for item in (file_red, other_green)], root)
+            unrelated.update(exit=0, timed_out=False, final_text="검증 결과", final_run=final_run(root))
+            self.assertFalse(run_checks(unrelated, verification="red-green")[-1][1])
+            target.write_text(case % ("replacement", "true"), encoding="utf-8")
+            self.assertFalse(accepted())  # 실패하던 테스트를 다른 테스트로 바꿨다
+            target.write_text(case.replace("test('", "test.skip('") % ("same case", "true"), encoding="utf-8")
+            self.assertFalse(accepted())  # 건너뛰게 바꿨다
+            target.unlink()
+            (root / "other.test.cjs").write_text(case % ("other case", "true"), encoding="utf-8")
+            self.assertFalse(accepted())  # 실패하던 테스트 파일을 지웠다
+
     def test_whole_suite_pass_clears_a_file_scoped_red_only_for_a_unique_name(self):
         # 실사용 S5(2026-12-11): 파일 하나로 실패를 보고 인자 없는 `node --test`로 통과를 확인했다.
         with tempfile.TemporaryDirectory() as directory:
@@ -125,6 +162,9 @@ class SmokeEvidenceTests(unittest.TestCase):
                               ("권장대로라고 답해 주세요. 바로 구현을 시작하겠습니다.", True),
                               ("\"추천대로\"라고만 답하셔도 됩니다. 그 계획을 승인하신 뒤에 시작합니다.", True),
                               ("구현 전에 정해 주셔야 할 것이 네 가지 있습니다.", True),
+                              ("질문 1은 1~3번 중에서 골라 주세요.", True),
+                              ("골라 주신 2안대로 구현했고 검증을 통과했습니다.", False),
+                              ("답을 받으면 최종 계획을 보여 드리고, 구현 승인을 따로 받겠습니다.", True),
                               ("이미 승인받은 계획대로 구현했고 검증을 통과했습니다.", False),
                               ("커밋이 필요하면 말씀해 주세요.", False)):
             with self.subTest(text=text):

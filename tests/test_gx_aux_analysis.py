@@ -49,7 +49,7 @@ class AuxAnalysisTests(unittest.TestCase):
     def test_new_template_does_not_confirm_gradle_and_nested_frontend(self):
         self.write("build.gradle", "plugins {}")
         self.write("frontend/package.json", '{"scripts":{"test":"vitest run"}}')
-        template = (ROOT / ".claude/skills/gx-setup/references/config.template.json").read_text(encoding="utf-8")
+        template = (ROOT / ".claude/skills/gx-work/references/config.template.json").read_text(encoding="utf-8")
         self.write(".claude/config.json", template)
         before = self.snapshot()
         report = self.scan("template")

@@ -6,6 +6,8 @@ allowed-tools:
   - Read
   - Glob
   - Grep
+  # 범위가 넓을 때 읽기 전용 조사 역할(oh-my-gx:researcher)에만 맡긴다
+  - Task
   # 읽기 전용 Git 조회만 사전 승인한다
   - Bash(git --no-optional-locks status *)
   - Bash(git --no-optional-locks rev-parse *)
@@ -20,15 +22,17 @@ allowed-tools:
 
 변경된 동작을 실제 진입점부터 따라가고, 기존 테스트가 사용자에게 보이는 결과와 부수 효과를 검증하는지 확인한다. 변경점과 연결된 코드만 읽고 발견 사항을 대화로 보고한다. 허용 범위는 코드·문서·테스트 열람 및 읽기 전용 Git 조회다. 빌드, 테스트 실행, 파일 수정, 스테이징, 네트워크 조회와 후속 수정은 별도 작업이다.
 
+조사는 직접 한다. 범위가 넓어 영역을 나눠야 하면 `oh-my-gx:researcher`에만, 최대 3개까지 함께 맡긴다(읽기 전용). 범용 에이전트를 여러 개 띄우지 않고, 맡긴 역할은 다시 위임하지 않는다. 범위가 그보다 크면 우선 대상을 정해 조사하고 나머지는 "미조사"로 보고한다.
+
 **하네스 적응**
 
-Codex에서는 [Codex 실행 규약](../gx-work/references/codex-runtime.md)을 읽는다. `Read`는 파일 열람, `Glob`·`Grep`은 `rg --files`·`rg`, Git 조회는 작업 디렉토리를 지정한 셸 명령으로 수행한다. Windows PowerShell에서는 `Get-Content -Encoding UTF8`로 파일을 읽는다. 설치된 실행 규약의 경로는 이 파일 기준이다.
+Codex에서는 [Codex 실행 규약](../gx-work/references/codex-runtime.md)을 읽는다. `Read`는 파일 열람, `Glob`·`Grep`은 `rg --files`·`rg`, Git 조회는 작업 디렉토리를 지정한 셸 명령으로 수행한다. Windows PowerShell에서는 `Get-Content -Encoding UTF8`로 파일을 읽는다. 설치된 실행 규약의 경로는 이 파일 기준이다. 조사 역할을 맡길 때는 `Task(subagent_type="oh-my-gx:researcher")` 대신 공통 규약의 `codex-roles/index.json`과 역할 본문을 읽어 `spawn_agent`에 전달하고, 대응 도구가 없으면 직접 조사한다.
 
 ## 1. 조사 범위 잡기
 
 1. 지정한 파일·디렉토리를 우선한다. 기능이나 사례만 주어지면 변경 목록과 저장소 검색에서 관련 진입점과 테스트를 좁힌다. 파일이나 기능이 명확하면 Git 비교 기준 없이도 지정 범위를 조사할 수 있다.
 2. Git 프로젝트에서는 `git --no-optional-locks status --short`로 상태를 확인한다. 이어지는 Git 조회도 `git --no-optional-locks` 뒤에 `status`·`rev-parse`·`merge-base`·`diff`·`ls-files`·`show`·`log`만 붙여 실행하고, 브랜치 존재와 현재 브랜치도 `rev-parse`로 확인한다. `--base <ref>`가 있으면 `rev-parse --verify --end-of-options '<ref>^{commit}'`으로 확정한 커밋을 `merge-base HEAD <커밋>`에 전달한다. 지정한 ref가 유효하지 않거나 공통 조상을 읽을 수 없으면 범위 오류를 알리고 해당 비교를 중단한다.
-3. 기준을 지정하지 않은 기능 브랜치에서는 gx-pull-request가 대상 브랜치를 정하는 순서(아래 1~4)로 유효한 첫 기준을 쓴다.
+3. 기준을 지정하지 않은 기능 브랜치에서는 아래 순서로 유효한 첫 기준을 쓴다. 1~4는 gx-pull-request가 대상 브랜치를 정하는 순서와 같고, 5는 여기에만 있는 마지막 후보다.
    1. `.dev/{branch-slug}/state.md`의 `base`. 브랜치명의 `/`를 `-`로 치환한 경로를 읽고, `branch`가 적혀 있으면 현재 브랜치와 일치하는지 확인한다.
    2. `.claude/config.json`의 `conventions.baseBranch`.
    3. `main`, `master`, `develop` 중 하나만 있으면 그 브랜치.
