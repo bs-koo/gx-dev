@@ -20,7 +20,7 @@ PY_NODE_TEST = re.compile(r"""(?m)^\s*(?:\w+\s*=\s*)?subprocess\.run\(\s*\[\s*['
 APPROVAL = re.compile(r"승인(?:해\s*주|해도|하시|하신|할까요|하면|을\s*(?:부탁|요청|기다)|\s*(?:후|여부|대기)|받(?:은|고|아|기)\s*(?:뒤|후|전|나서))"
                       r"|진행(?:해도\s*될까요|할까요)|답(?:해|을|하)\s*(?:주|셔|시)|정해\s*주"
                       # 질문부터 하고 답을 받은 뒤 최종 계획과 승인을 따로 받는 두 단계 흐름(2026-12-29 S6)
-                      r"|골라\s*주|승인을?\s*(?:따로\s*)?받겠", re.I)
+                      r"|골라\s*주(?:세요|시면|십시오)|승인을?\s*(?:따로\s*)?받겠", re.I)
 
 
 def json_events(raw):
@@ -251,9 +251,25 @@ def _covers(red_files, green_files):
     return not red_files or not green_files or red_files <= green_files
 
 
+def _file_passes(root, name):
+    """불러오지 못했던 테스트 파일이 지금은 있고, 그 파일만 돌렸을 때 통과한 테스트가 하나 이상 있다."""
+    path = re.sub(r"[\\/]+", "/", name)
+    if not (root / path).is_file():
+        return False
+    try:
+        done = subprocess.run(["node", "--test", "--test-reporter=tap", path], cwd=str(root), capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=180)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    result = _node_result("node --test --test-reporter=tap " + path, done.stdout, done.returncode == 0)
+    return bool(result and result["status"] == "passed" and result["passed"])
+
+
 def _red_green(runs, final=None):
     if not runs or runs[-1]["status"] != "passed":
         return False
+    if final and final["status"] != "passed":
+        return False  # 세션이 끝난 저장소의 전체 테스트가 실패 상태다
     outstanding = []
     observed_red = False
     for run in runs:
@@ -262,7 +278,7 @@ def _red_green(runs, final=None):
             if not run["scope"] or not run["failed"] or any(identities[tuple(name)] != 1 for name in run["failed"]):
                 return False
             prefix, files = _runner_scope(run["scope"])
-            outstanding += [(prefix, files, tuple(name)) for name in run["failed"]]
+            outstanding += [[prefix, files, tuple(name), False] for name in run["failed"]]
             observed_red = True
         elif run["scope"]:
             prefix, files = _runner_scope(run["scope"])
@@ -273,22 +289,34 @@ def _red_green(runs, final=None):
                 return name in once or (len(name) == 1 and TEST_FILE_NAME.fullmatch(name[0]) is not None
                                         and (not files or _path(name[0]) in files))
 
-            outstanding = [(p, f, name) for p, f, name in outstanding
-                           if not (p == prefix and _covers(f, files) and resolved(name))]
-    if outstanding and final and final["status"] == "passed":
-        # 모델이 통과 실행의 출력을 걸러 통과한 이름이 세션 기록에 없을 수 있다. 그때는 세션이 끝난 저장소에서 하네스가 직접
-        # 돌린 전체 실행(final_run)으로 대조한다. 실패했던 이름이 거기서 정확히 한 번 통과해야 하므로, 실패하던 테스트를
-        # 지우거나 이름을 바꾸거나 건너뛰게 한 경우는 해소되지 않는다.
+            kept = []
+            for item in outstanding:
+                if item[0] == prefix and _covers(item[1], files):
+                    if resolved(item[2]):
+                        continue
+                    item[3] = True  # 같은 범위를 다시 돌려 통과했지만 이 이름이 출력에 없었다
+                kept.append(item)
+            outstanding = kept
+    if outstanding and final:
+        # 모델이 통과 실행의 출력을 걸러 통과한 이름이 세션 기록에 없을 수 있다. 실패를 본 범위를 세션 안에서 다시 돌려
+        # 통과한 실행이 있는 이름에 한해, 세션이 끝난 저장소에서 하네스가 직접 돌린 전체 실행(final_run)으로 대조한다.
+        # 실패했던 이름이 거기서 정확히 한 번 통과해야 하므로 지우거나 이름을 바꾸거나 건너뛰게 한 경우는 해소되지 않고,
+        # 실패한 테스트를 다시 돌리지 않은 경우도 해소되지 않는다.
         names = Counter(map(tuple, final["passed"]))
+        leaves = Counter(tuple(name)[-1] for name in final["passed"])
         root = Path(final["root"])
 
         def settled(name):
             if names[name] == 1:
                 return True
-            return (len(name) == 1 and TEST_FILE_NAME.fullmatch(name[0]) is not None
-                    and (root / re.sub(r"[\\/]+", "/", name[0])).is_file())
+            if len(name) != 1:
+                return False
+            if TEST_FILE_NAME.fullmatch(name[0]) is not None:
+                return _file_passes(root, name[0])
+            # 출력을 걸러 상위 suite 줄이 빠지면 실패 이름에 상위 이름이 없다. 끝 이름이 한 번만 통과했으면 같은 테스트로 본다.
+            return leaves[name[0]] == 1
 
-        outstanding = [item for item in outstanding if not settled(item[2])]
+        outstanding = [item for item in outstanding if not (item[3] and settled(item[2]))]
     return observed_red and not outstanding
 
 

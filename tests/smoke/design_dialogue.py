@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from replay import run_session
-from smoke_evidence import json_events, run_checks, was_read
+from smoke_evidence import final_run, json_events, run_checks, was_read
 
 RULE = ".dev/team-a-payment/decisions.md"
 REQUEST = (
@@ -172,6 +172,7 @@ def run_dialogue(make, git, plugin, fingerprint_matches, *, immediate=False):
     final = run_session(repo, plugin, CONFIRM, 0, 1800, session_id=session, log=repo.parent / "approved.jsonl")
     expected = ["applied", "applied", "applied", "applied", False] if immediate else [
         "applied", "pending", "denied", "applied", False]
+    final["final_run"] = final_run(repo)
     checks.extend(run_checks(final, verification="red-green"))
     checks.extend([
         ("최종 승인과 구현이 같은 세션", final["session_id"] == session),

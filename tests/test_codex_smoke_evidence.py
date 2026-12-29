@@ -82,6 +82,12 @@ class SmokeEvidenceTests(unittest.TestCase):
             target.write_text(case % ("same case", "true"), encoding="utf-8")
             self.assertFalse(accepted(with_final=False))  # 세션 기록만으로는 어느 테스트가 통과했는지 모른다
             self.assertTrue(accepted())
+            # 실패한 테스트를 세션에서 다시 돌리지 않았으면(다른 파일만 통과) 최종 실행으로도 해소하지 않는다.
+            file_red = dict(red, command='node --test first.test.cjs 2>&1 | grep -E "^not ok|^# (pass|fail)"')
+            other_green = dict(quiet, command='node --test other.test.cjs 2>&1 | grep -E "^not ok|^# (pass|fail)"')
+            unrelated = codex_evidence([{"type": "item.completed", "item": item} for item in (file_red, other_green)], root)
+            unrelated.update(exit=0, timed_out=False, final_text="검증 결과", final_run=final_run(root))
+            self.assertFalse(run_checks(unrelated, verification="red-green")[-1][1])
             target.write_text(case % ("replacement", "true"), encoding="utf-8")
             self.assertFalse(accepted())  # 실패하던 테스트를 다른 테스트로 바꿨다
             target.write_text(case.replace("test('", "test.skip('") % ("same case", "true"), encoding="utf-8")
@@ -157,6 +163,7 @@ class SmokeEvidenceTests(unittest.TestCase):
                               ("\"추천대로\"라고만 답하셔도 됩니다. 그 계획을 승인하신 뒤에 시작합니다.", True),
                               ("구현 전에 정해 주셔야 할 것이 네 가지 있습니다.", True),
                               ("질문 1은 1~3번 중에서 골라 주세요.", True),
+                              ("골라 주신 2안대로 구현했고 검증을 통과했습니다.", False),
                               ("답을 받으면 최종 계획을 보여 드리고, 구현 승인을 따로 받겠습니다.", True),
                               ("이미 승인받은 계획대로 구현했고 검증을 통과했습니다.", False),
                               ("커밋이 필요하면 말씀해 주세요.", False)):
