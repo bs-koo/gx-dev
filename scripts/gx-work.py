@@ -31,7 +31,7 @@ SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 NEW_SCOPE = ("기존 기록·질문·잠금은 그대로 두고 새 범위로 시작하세요. git: 미커밋 변경이 없으면 베이스 브랜치로 돌아가 "
              "새 브랜치를 만들고, 미커밋 변경이 있으면 그 변경이 따라오지 않도록 "
              "`git worktree add <경로> -b <새 브랜치> <베이스>`로 새 워크트리를 직접 만드세요. 그 위치에서 "
-             "`/oh-my-gx:gx-work <새 목표>`로 "
+             "`/gx-dev:gx-work <새 목표>`로 "
              "새 브랜치·새 run-id로 시작합니다. SVN: 새 목표를 `--slug <새 slug>`로 시작합니다. 이 검사는 그 slug의 "
              "기록에만 적용되고 gx-tdd가 `dev/.active`를 새 slug로 바꿉니다.")
 LEGACY_NOTE = " 같은 브랜치·slug에서 전환을 다시 요청하면 같은 판정으로 돌아옵니다. 구버전 PRD·AC·커밋은 근거 문서로만 연결합니다."
@@ -42,7 +42,7 @@ MISSING_PIPELINE = ("state.md 첫 상태 블록에 `pipeline` 줄이 없어 어�
                     "작업이면 `pipeline: gx-tdd` 줄을 넣고 다시 요청하세요(훅과 검증도 이 줄로 작업을 찾습니다).")
 
 # 무인 반복(Ralph) 실행을 명시한 요청만 막는다. 토큰 뒤에 부정·질문·관리·이관 표현이 오면 실행 요청으로 보지 않는다.
-RALPH_RUN = re.compile(r"(?<![\w-])(?:--ralph|/?(?:oh-my-gx:)?gx-ralph(?:-iterate)?)(?![\w-])"
+RALPH_RUN = re.compile(r"(?<![\w-])(?:--ralph|/?(?:(?:gx-dev|oh-my-gx):)?gx-ralph(?:-iterate)?)(?![\w-])"
                        r"|랄프로|ralph로|무인\s*루프로|(?:^|(?<=랄프)|(?<=ralph)|(?<=무인))\s*루프\s*돌려", re.I)
 NOT_RUN = re.compile(r"^\W*(?:에서|부터)|지\s*(?:말|않)|없이|빼|제외|[하했돌쓰썼리]던|제거|삭제|폐지|설명|수정|정리|지워|지우"
                      r"|없애|알려|확인|조회|찾|검색|검토|분석|보여|읽|뭐|무엇|왜|어떻게|어디|언제|무슨|어떤|옵션|문구|파일")
@@ -623,7 +623,7 @@ def route(project_root, intent, stop_at=None, goal="", git_safe_directory=None, 
                 "run-id": state.get("run-id") if active else None, "state-file": state_file,
                 "existing-pipeline": pipeline}
     if legacy:
-        cause = (f"진행 중 실행의 파이프라인({pipeline})이 gx-tdd가 아니라 자동 재개하지 않습니다. " if pipeline
+        cause = (f"진행 중 실행의 기록(pipeline: {pipeline})이 gx-tdd가 아니라 자동 재개하지 않습니다. " if pipeline
                  else MISSING_PIPELINE + " 구버전 기록이면 ")
         return {**base, "action": "migration-required", "reason": cause + NEW_SCOPE + LEGACY_NOTE,
                 "goal": saved_goal, "stop-at": saved_stop, "run-id": state.get("run-id"), "state-file": state_file,

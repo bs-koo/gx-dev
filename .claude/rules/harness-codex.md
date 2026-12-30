@@ -7,8 +7,8 @@
 Windows PowerShell 예시:
 
 ```powershell
-codex.cmd plugin marketplace add bs-koo/oh-my-gx
-codex.cmd plugin add oh-my-gx@oh-my-gx
+codex.cmd plugin marketplace add bs-koo/gx-dev
+codex.cmd plugin add gx-dev@gx-dev
 codex.cmd plugin list --json
 ```
 

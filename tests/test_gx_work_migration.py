@@ -90,8 +90,6 @@ class UnifiedDistributionTests(unittest.TestCase):
     def test_installed_skills_do_not_reference_removed_runtime(self):
         stale = []
         for path in (ROOT / ".claude/skills").rglob("*.md"):
-            if "gx-dev" in path.parts:
-                continue
             text = path.read_text(encoding="utf-8-sig")
             if "gx-dev/references/" in text:
                 stale.append(str(path.relative_to(ROOT)))

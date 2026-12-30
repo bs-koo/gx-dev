@@ -1,6 +1,6 @@
 <div align="center">
 
-# oh-my-gx
+# gx-dev
 
 ### 프로젝트 이해부터 개발·검증·PR까지.
 
@@ -8,13 +8,13 @@
 
 **Claude Code · Codex 지원**
 
-[시작하기](#시작하기) · [동작 방식](#동작-방식) · [스킬 안내](#스킬-안내) · [소개 페이지](https://bs-koo.github.io/oh-my-gx/)
+[시작하기](#시작하기) · [동작 방식](#동작-방식) · [스킬 안내](#스킬-안내) · [소개 페이지](https://bs-koo.github.io/gx-dev/)
 
 </div>
 
 ---
 
-oh-my-gx는 프로젝트의 도메인 지식과 개발 규칙을 바탕으로 개발 업무를 수행하는 AI 플러그인입니다. 전문 에이전트와 스킬이 요구사항 정리부터 개발·검증·PR까지 지원합니다.
+gx-dev는 프로젝트의 도메인 지식과 개발 규칙을 바탕으로 개발 업무를 수행하는 AI 플러그인입니다. 전문 에이전트와 스킬이 요구사항 정리부터 개발·검증·PR까지 지원합니다.
 
 - **프로젝트 이해** — 도메인 지식·요구사항 정리, 코드 정책·변경 영향도 분석, 기술 부채 점검
 - **기능 개발** — 실패하는 테스트 먼저, 구현, 실제 실행으로 확인
@@ -28,7 +28,7 @@ oh-my-gx는 프로젝트의 도메인 지식과 개발 규칙을 바탕으로 �
 `gx-work`가 요청과 프로젝트 상태를 파악해 필요한 스킬과 다음 작업을 연결합니다. 개별 스킬을 직접 실행해 필요한 업무만 맡길 수도 있습니다.
 
 ```text
-oh-my-gx:gx-work로 사용량 조회에 엑셀 다운로드를 추가해줘.
+gx-dev:gx-work로 사용량 조회에 엑셀 다운로드를 추가해줘.
 기존 권한 정책은 유지하고 PR까지 올려줘.
 ```
 
@@ -55,28 +55,44 @@ AI가 기존 코드와 문서를 확인하고 필요한 스킬을 선택합니�
 Claude Code 입력창에서 설치합니다.
 
 ```text
-/plugin marketplace add bs-koo/oh-my-gx
-/plugin install oh-my-gx@oh-my-gx
+/plugin marketplace add bs-koo/gx-dev
+/plugin install gx-dev@gx-dev
 ```
 
-설치했으면 프로젝트에서 바로 `/oh-my-gx:gx-work <요청>`으로 시작하세요. 미리 설정할 필요는 없습니다. 테스트·빌드 명령은 처음 검증할 때 프로젝트 `CLAUDE.md`와 빌드 파일에서 찾아, 검증을 시작하기 전에 `.claude/config.json`에 없는 값만 저장합니다. 같은 이름의 다른 명령이 없으면 `/gx-work`처럼 짧게 불러도 됩니다. 짧은 이름이 동작하지 않으면 `/oh-my-gx:` 정식 이름을 쓰세요. Superpowers 같은 다른 개발 플러그인과 함께 쓰면 프로젝트 `CLAUDE.md`에 "개발 요청은 /oh-my-gx:gx-work로 시작한다" 한 줄을 넣으세요. 어떤 스킬로 시작할지는 스킬 본문으로 바꿀 수 없습니다.
+설치했으면 프로젝트에서 바로 `/gx-dev:gx-work <요청>`으로 시작하세요. 미리 설정할 필요는 없습니다. 테스트·빌드 명령은 처음 검증할 때 프로젝트 `CLAUDE.md`와 빌드 파일에서 찾아, 검증을 시작하기 전에 `.claude/config.json`에 없는 값만 저장합니다. 같은 이름의 다른 명령이 없으면 `/gx-work`처럼 짧게 불러도 됩니다. 짧은 이름이 동작하지 않으면 `/gx-dev:` 정식 이름을 쓰세요. Superpowers 같은 다른 개발 플러그인과 함께 쓰면 프로젝트 `CLAUDE.md`에 "개발 요청은 /gx-dev:gx-work로 시작한다" 한 줄을 넣으세요. 어떤 스킬로 시작할지는 스킬 본문으로 바꿀 수 없습니다.
 
 ### Codex
 
 Windows PowerShell에서 설치합니다. Bash에서는 `codex.cmd` 대신 `codex`를 사용합니다.
 
 ```powershell
-codex.cmd plugin marketplace add bs-koo/oh-my-gx
-codex.cmd plugin add oh-my-gx@oh-my-gx
+codex.cmd plugin marketplace add bs-koo/gx-dev
+codex.cmd plugin add gx-dev@gx-dev
 ```
 
 작업할 프로젝트 폴더에서 새 Codex 세션을 열고 **채팅창**에 요청합니다.
 
 ```text
-oh-my-gx:gx-work로 이 기획서의 기능을 구현하고 검증해줘.
+gx-dev:gx-work로 이 기획서의 기능을 구현하고 검증해줘.
 ```
 
 `/skills`에서 설치된 스킬을, `/hooks`에서 보호 훅의 등록·신뢰 상태를 확인하세요. [설치·업데이트·문제 해결 →](docs/codex-guide.md)
+
+### oh-my-gx에서 넘어오기
+
+v5.0.0에서 플러그인·마켓플레이스·저장소 이름이 `oh-my-gx`에서 `gx-dev`로 바뀌었습니다.
+
+- **Claude Code**: `/plugin marketplace update oh-my-gx`를 실행하고 Claude Code를 다시 시작하면 설치된 플러그인이 `gx-dev`로 자동으로 바뀝니다. 마켓플레이스는 등록할 때의 이름 `oh-my-gx`로 남아 계속 갱신됩니다. 새 주소를 또 등록하면 같은 플러그인이 두 번 보이므로 등록하지 마세요. 자동으로 바뀌지 않으면 `/plugin install gx-dev@oh-my-gx`로 설치합니다.
+- **Codex**: 자동으로 바뀌지 않습니다. 옛 것을 지우고 다시 설치한 뒤 `/hooks`에서 훅을 다시 신뢰합니다.
+
+  ```powershell
+  codex.cmd plugin remove oh-my-gx@oh-my-gx
+  codex.cmd plugin marketplace remove oh-my-gx
+  codex.cmd plugin marketplace add bs-koo/gx-dev
+  codex.cmd plugin add gx-dev@gx-dev
+  ```
+
+- **부르는 이름**: `/oh-my-gx:gx-work`는 `/gx-dev:gx-work`가 됩니다. `/gx-work`처럼 짧게 부르던 것은 그대로입니다. 프로젝트 `CLAUDE.md`나 권한 설정, 팀 문서에 옛 이름을 적어 두었으면 바꿔 주세요.
 
 ## 동작 방식
 
@@ -138,8 +154,8 @@ oh-my-gx:gx-work로 이 기획서의 기능을 구현하고 검증해줘.
 
 | 환경 | 직접 호출 | `gx-work` 경유 |
 |---|---|---|
-| Claude Code | `/oh-my-gx:gx-edge-cases 주문 취소의 재시도 조사` | `/oh-my-gx:gx-work 주문 취소 구현 후 엣지케이스를 조사해줘` |
-| Codex 채팅 | `oh-my-gx:gx-edge-cases로 주문 취소의 재시도를 조사해줘.` | `oh-my-gx:gx-work로 주문 취소 구현 후 엣지케이스를 조사해줘.` |
+| Claude Code | `/gx-dev:gx-edge-cases 주문 취소의 재시도 조사` | `/gx-dev:gx-work 주문 취소 구현 후 엣지케이스를 조사해줘` |
+| Codex 채팅 | `gx-dev:gx-edge-cases로 주문 취소의 재시도를 조사해줘.` | `gx-dev:gx-work로 주문 취소 구현 후 엣지케이스를 조사해줘.` |
 
 변경 코드와 관련 테스트를 읽기 전용으로 검토해 발생 조건, 코드 근거, 영향과 회귀 테스트 제안을 대화로 보고합니다. 테스트·빌드 실행은 `gx-verify`에서 확인하세요. [조사 범위와 결과 예시](docs/guide.md#구현-후-엣지케이스-조사)
 

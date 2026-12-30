@@ -1,13 +1,13 @@
 {
-  "name": "oh-my-gx",
+  "name": "gx-dev",
   "version": "5.0.0",
-  "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다.",
+  "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v5.0.0에서 이름을 oh-my-gx에서 gx-dev로 바꾸고 작업 기록을 dev/ 폴더로 정리했습니다.",
   "author": {
     "name": "bs-koo",
     "url": "https://github.com/bs-koo"
   },
-  "homepage": "https://bs-koo.github.io/oh-my-gx/",
-  "repository": "https://github.com/bs-koo/oh-my-gx",
+  "homepage": "https://bs-koo.github.io/gx-dev/",
+  "repository": "https://github.com/bs-koo/gx-dev",
   "license": "MIT",
   "keywords": [
     "java",
@@ -26,9 +26,9 @@
   "skills": "./.claude/skills/",
   "hooks": "./hooks.json",
   "interface": {
-    "displayName": "oh-my-gx",
+    "displayName": "gx-dev",
     "shortDescription": "프로젝트 이해·TDD·엣지케이스 조사·검증·PR",
-    "longDescription": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다.",
+    "longDescription": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v5.0.0에서 이름을 oh-my-gx에서 gx-dev로 바꾸고 작업 기록을 dev/ 폴더로 정리했습니다.",
     "developerName": "bs-koo",
     "category": "Developer Tools",
     "capabilities": [
@@ -41,7 +41,7 @@
       "아이디어를 정리하고 계획까지만 만들어줘",
       "구현 끝났어. 빠진 엣지케이스를 조사해줘"
     ],
-    "websiteURL": "https://bs-koo.github.io/oh-my-gx/",
+    "websiteURL": "https://bs-koo.github.io/gx-dev/",
     "brandColor": "#2563EB"
   }
 }

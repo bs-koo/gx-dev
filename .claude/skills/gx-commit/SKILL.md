@@ -38,7 +38,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 - **보호 브랜치**: `main`, `master`, `develop`에는 커밋하지 않는다. 준비하기 전에 `{type}/{영문 소문자 설명}` 작업 브랜치를 별도 명령 `git switch -c`로 먼저 만들어 변경을 그대로 가져가 커밋하고, 만든 브랜치를 알린다. `type`은 config `conventions.branchTypes` 중 변경 내용에 맞는 것이다.
 - **detached HEAD**: 커밋하지 않고 브랜치가 필요하다고 알린다.
-- **검증 전인 gx-tdd 작업**: `commit` 결과가 `required`이면 `Skill("oh-my-gx:gx-verify", args="--target index")`를 수행한다. 도우미는 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target index`와 같은 판정을 한다. 결과에 `worktreeVerified: true`가 있으면 먼저 `notInTarget`(작업 트리 검증에는 들어갔지만 이번 커밋에서 빠지는 파일)을 보여 주고 넣을지 묻는다. 넣으면 `restore` 뒤 그 경로를 포함해 다시 준비하고, 빼면 index를 검증한다. 민감 파일·명시 제외로 뺀 파일은 넣자고 권하지 않는다. 검증이 실패하면 `restore`로 스테이징을 복구하고 커밋하지 않는다.
+- **검증 전인 gx-tdd 작업**: `commit` 결과가 `required`이면 `Skill("gx-dev:gx-verify", args="--target index")`를 수행한다. 도우미는 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target index`와 같은 판정을 한다. 결과에 `worktreeVerified: true`가 있으면 먼저 `notInTarget`(작업 트리 검증에는 들어갔지만 이번 커밋에서 빠지는 파일)을 보여 주고 넣을지 묻는다. 넣으면 `restore` 뒤 그 경로를 포함해 다시 준비하고, 빼면 index를 검증한다. 민감 파일·명시 제외로 뺀 파일은 넣자고 권하지 않는다. 검증이 실패하면 `restore`로 스테이징을 복구하고 커밋하지 않는다.
   - 사용자가 검증 없이 커밋하라고 분명히 말했을 때만(Claude Code) `commit`에 `"acceptRisk": true`를 넣는다. 결과 보고에 "검증 미통과 커밋"이라고 적는다. Codex는 중단한다(도우미도 Claude Code 밖에서는 커밋하지 않는다).
   - 병합을 마무리하는 커밋(충돌을 모두 해결한 상태)에서 `commit` 결과가 `merging: true`이면 Claude Code는 저장소 루트에서 `git commit -F '<메시지 파일>'`로 직접 커밋한다(훅이 경고와 함께 통과시킨다). Codex는 직접 커밋하지 않고 사용자가 터미널에서 커밋하도록 안내한다. 커밋되면 같은 스냅샷으로 `finish`를 불러 트리 대조와 범위 밖 스테이징 복원을 한다. 병합 뒤 다시 검증해야 한다고 알린다.
   - `status: cancelled`인 작업은 막지 않는다. "검증하지 않은 코드(취소된 작업)"라고 알리고 진행한다.
@@ -73,4 +73,4 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 ## 보고
 
-커밋 제목, 담긴 파일 수, 빠진 파일과 이유, 브랜치를 알린다. gx-tdd 기록이 없는 커밋은 테스트와 빌드를 돌리지 않으므로 "커밋 전 검증 안 함"이라고 적는다. 사용자가 PR도 요청했으면 커밋이 성공한 뒤에만 `Skill("oh-my-gx:gx-pull-request")`로 이어간다.
+커밋 제목, 담긴 파일 수, 빠진 파일과 이유, 브랜치를 알린다. gx-tdd 기록이 없는 커밋은 테스트와 빌드를 돌리지 않으므로 "커밋 전 검증 안 함"이라고 적는다. 사용자가 PR도 요청했으면 커밋이 성공한 뒤에만 `Skill("gx-dev:gx-pull-request")`로 이어간다.

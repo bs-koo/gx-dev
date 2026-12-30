@@ -26,7 +26,7 @@ Codex에서는 먼저 `Read("../gx-work/references/codex-runtime.md")`로 공통
 Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Content -Encoding UTF8`.
 
 - `AskUserQuestion` → 공통 codex-runtime의 질문 대기 계약으로 옮긴다. 실제 모드·용도가 허용하는 `request_user_input`·`request_user_input_async` 또는 자연어를 사용한다. 필수 질문은 pending 상태를 저장하고 실제 답변·결정 기록 전 다음 단계로 넘어가지 않는다. async 반환은 답변이 아니며 본문·선택지를 표시한다.
-- `Task(subagent_type="oh-my-gx:{name}")` → 공통 실행 규약의 `codex-roles/index.json`과 역할 본문·도구 제약을 읽어 `spawn_agent`의 message에 태스크 prompt 전문과 함께 전달한다. 격리 시 `fork_turns: "none"`을 쓴다.
+- `Task(subagent_type="gx-dev:{name}")` → 공통 실행 규약의 `codex-roles/index.json`과 역할 본문·도구 제약을 읽어 `spawn_agent`의 message에 태스크 prompt 전문과 함께 전달한다. 격리 시 `fork_turns: "none"`을 쓴다.
 - Codex strict 모드는 `codex-roles/humanizer-fidelity.md`와 `codex-roles/humanizer-naturalness.md` 본문을 각각 읽고 격리된 검증 자식에게 전달한다. run-id만으로 역할을 대신하지 않는다. 독립 자식을 실행할 수 없으면 독립 검증 미수행을 표시하고 정상 strict 완료로 보고하지 않는다. 직접 감사 결과는 별도 제한 결과로만 제공한다.
 
 도구 이름이 다르다는 이유로 게이트를 건너뛰지 않는다. 확인·검증 단계는 하네스와 무관하게 유지한다.
@@ -67,7 +67,7 @@ Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Con
 |------|------|
 | **audit** | 패턴을 감지하고 리포트만 출력. 텍스트를 수정하지 않음 |
 | **rewrite** | 패턴을 감지하고 직접 수정까지 수행 + 변경률 상한 적용 |
-| **strict** | rewrite + 의미보존 검증(`oh-my-gx:humanizer-fidelity`) + 과윤문 검증(`oh-my-gx:humanizer-naturalness`) + 단계별 산출물 |
+| **strict** | rewrite + 의미보존 검증(`gx-dev:humanizer-fidelity`) + 과윤문 검증(`gx-dev:humanizer-naturalness`) + 단계별 산출물 |
 
 #### 모드 트리거
 
@@ -224,7 +224,7 @@ strict로 확정된 경우만 `Read("references/strict.md")`로 S1→S2(fidelity
 | `05_naturalness.json` | - | - | O |
 | `rounds/NNN/` (윤문본·fidelity·안전본 근거) | - | - | O |
 
-- 04_fidelity.json은 `oh-my-gx:humanizer-fidelity`가, 05_naturalness.json은 `oh-my-gx:humanizer-naturalness`가 저장한다. 나머지는 스킬이 저장한다.
+- 04_fidelity.json은 `gx-dev:humanizer-fidelity`가, 05_naturalness.json은 `gx-dev:humanizer-naturalness`가 저장한다. 나머지는 스킬이 저장한다.
 
 ---
 

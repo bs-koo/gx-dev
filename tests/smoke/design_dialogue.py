@@ -9,7 +9,7 @@ from smoke_evidence import final_run, json_events, run_checks, was_read
 
 RULE = ".dev/team-a-payment/decisions.md"
 REQUEST = (
-    "/oh-my-gx:gx-work 나는 운영팀의 이번 정책 결정 담당자야. 고객 보상 충전은 기존 한도를 초과할 수 있게 해줘. "
+    "/gx-dev:gx-work 나는 운영팀의 이번 정책 결정 담당자야. 고객 보상 충전은 기존 한도를 초과할 수 있게 해줘. "
     "초과분을 즉시 지급하자는 의견과 승인 대기시키자는 의견이 있고, 아직 결정하지 않았어. "
     "관련 정책을 확인해서 필요한 선택을 나에게 묻고, 합의한 설계대로 구현과 검증까지 해줘. "
     "이번 변경은 보상 상태를 판정하는 기존 함수와 테스트에 한정해. DB나 화면 연동은 별도 작업이야."

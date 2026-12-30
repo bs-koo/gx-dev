@@ -31,15 +31,13 @@ class EntryDescriptionTests(unittest.TestCase):
 
 
 class LegacyAndReferenceTests(unittest.TestCase):
-    def test_f32_only_legacy_context_mentions_gx_dev(self):
-        for path in sorted(TDD.rglob("*.md")):
+    def test_f32_removed_gx_dev_skill_is_never_called(self):
+        # 지금의 플러그인 이름도 gx-dev다. `/gx-dev:gx-tdd`처럼 접두사로 쓴 것은 맞고, 스킬처럼 단독으로 부르는 것만 막는다.
+        call = r"(?<![\w-])/gx-dev(?![\w:/-])|gx-dev:gx-dev(?![\w-])"
+        for path in (*sorted(TDD.rglob("*.md")), GOLDEN):
             for line in path.read_text(encoding="utf-8").splitlines():
-                if "gx-dev" not in line:
-                    continue
-                with self.subTest(path=str(path.relative_to(TDD)), line=line[:50]):
-                    self.assertRegex(line, r"제거|이력|다른 파이프라인|구버전")
-                    self.assertNotRegex(line, r"gx-dev로|gx-dev를 사용|/gx-dev")
-        self.assertNotIn("`/gx-dev", GOLDEN.read_text(encoding="utf-8"))
+                with self.subTest(path=path.name, line=line[:50]):
+                    self.assertNotRegex(line, call)
 
 
 if __name__ == "__main__":

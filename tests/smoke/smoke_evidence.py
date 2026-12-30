@@ -143,13 +143,13 @@ def claude_evidence(events, plugin, direct_prompt):
             plugins = event.get("plugins") or []
             result["plugins"] = [p.get("name", "") for p in plugins if isinstance(p, dict)]
             result["plugin_root_observed"] = any(
-                isinstance(p, dict) and p.get("name") == "oh-my-gx" and
+                isinstance(p, dict) and p.get("name") == "gx-dev" and
                 norm(p.get("path") or "") == norm(plugin) for p in plugins
             )
             # A valid initial slash command has no Skill tool use of its own.
-            direct = re.match(r"^/oh-my-gx:(gx-[\w-]+)(?:\s|$)", direct_prompt)
+            direct = re.match(r"^/gx-dev:(gx-[\w-]+)(?:\s|$)", direct_prompt)
             advertised = {str(name) for name in (event.get("skills") or []) + (event.get("slash_commands") or [])}
-            if direct and f"oh-my-gx:{direct[1]}" in advertised and result["plugin_root_observed"]:
+            if direct and f"gx-dev:{direct[1]}" in advertised and result["plugin_root_observed"]:
                 skills.add(direct[1])
                 order.append(direct[1])
         if event.get("type") == "result":
@@ -171,13 +171,13 @@ def claude_evidence(events, plugin, direct_prompt):
             ok = not block.get("is_error")
             if tool == "Skill" and ok and result["plugin_root_observed"]:
                 skill = str(inputs.get("skill", ""))
-                if skill.startswith("oh-my-gx:gx-"):
+                if skill.startswith("gx-dev:gx-"):
                     skills.add(skill.partition(":")[2])
                     if skill.partition(":")[2] not in order:
                         order.append(skill.partition(":")[2])
             if tool in ("Agent", "Task") and ok and result["plugin_root_observed"]:
                 role = inputs.get("subagent_type")
-                if role in ("oh-my-gx:design-critic", "oh-my-gx:reviewer"):
+                if role in ("gx-dev:design-critic", "gx-dev:reviewer"):
                     result["agent_roles"].append(role)
             if tool == "Read" and ok:
                 result["reads"].append(str(inputs.get("file_path", "")))
@@ -198,7 +198,7 @@ def codex_evidence(events, home):
     result = {"started": False, "completed": False, "session_id": None, "skills": [],
               "reads": [], "test_runs": [], "question_tool_requests": 0, "model": None}
     cache = re.compile(re.escape(norm(home) + "/plugins/cache/") +
-                       r"[^;|\r\n'\"]*?oh-my-gx/[^;|\r\n'\"]*?/\.claude/skills/(gx-[\w-]+)/skill\.md")
+                       r"[^;|\r\n'\"]*?gx-dev/[^;|\r\n'\"]*?/\.claude/skills/(gx-[\w-]+)/skill\.md")
     skills = set()
     for event in events:
         kind = event.get("type")

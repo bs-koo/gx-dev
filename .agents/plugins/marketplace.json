@@ -1,11 +1,11 @@
 {
-  "name": "oh-my-gx",
+  "name": "gx-dev",
   "interface": {
-    "displayName": "oh-my-gx"
+    "displayName": "gx-dev"
   },
   "plugins": [
     {
-      "name": "oh-my-gx",
+      "name": "gx-dev",
       "source": {
         "source": "url",
         "url": "./"

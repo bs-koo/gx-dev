@@ -24,7 +24,7 @@ class SmokeEvidenceTests(unittest.TestCase):
         self.assertEqual(list(checks.values()).count(False), 3)
 
     def test_agent_text_and_failed_read_do_not_prove_installed_skill(self):
-        command = "Get-Content 'C:/smoke/plugins/cache/oh-my-gx/4.0/.claude/skills/gx-work/SKILL.md'"
+        command = "Get-Content 'C:/smoke/plugins/cache/gx-dev/4.0/.claude/skills/gx-work/SKILL.md'"
         events = [
             {"type": "thread.started", "thread_id": "cx"},
             {"type": "item.completed", "item": {"type": "agent_message", "text": command}},
@@ -222,7 +222,7 @@ class SmokeEvidenceTests(unittest.TestCase):
     def test_claude_roles_require_successful_installed_agent_calls_with_matching_results(self):
         plugin = Path("C:/gx")
         init = {"type": "system", "subtype": "init", "session_id": "cl",
-                "plugins": [{"name": "oh-my-gx", "path": str(plugin)}]}
+                "plugins": [{"name": "gx-dev", "path": str(plugin)}]}
 
         def call(tool, role):
             return {"type": "assistant", "message": {"content": [{
@@ -234,7 +234,7 @@ class SmokeEvidenceTests(unittest.TestCase):
                 "type": "tool_result", "tool_use_id": tool_use_id, "is_error": is_error,
             }]}}
 
-        critic, reviewer = "oh-my-gx:design-critic", "oh-my-gx:reviewer"
+        critic, reviewer = "gx-dev:design-critic", "gx-dev:reviewer"
         text = {"type": "result", "subtype": "success", "result": f"{critic}와 {reviewer}를 호출했습니다."}
         for events in ([text], [call("Agent", critic)], [call("Agent", critic), response("different")],
                        [call("Agent", critic), response(is_error=True)],

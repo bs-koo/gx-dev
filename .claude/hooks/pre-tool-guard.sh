@@ -804,9 +804,9 @@ if [ "$SVN_COMMIT" -eq 1 ]; then
     if [ "$RETIRED_PIPELINE" -eq 1 ]; then
       SVN_REASON="$SVN_REASON 제거된 Ralph 실행 기록입니다. 기록을 보존하고 명시적으로 TDD 전환 범위를 정하세요."
     elif [ "$STALE_FP" -eq 1 ]; then
-      SVN_REASON="$SVN_REASON 주의: verify 통과 후 코드가 변경되었을 수 있습니다 ($SVN_GATE_LABEL 지문 불일치). oh-my-gx:gx-verify를 다시 통과시킨 뒤 커밋하세요."
+      SVN_REASON="$SVN_REASON 주의: verify 통과 후 코드가 변경되었을 수 있습니다 ($SVN_GATE_LABEL 지문 불일치). gx-dev:gx-verify를 다시 통과시킨 뒤 커밋하세요."
     else
-      SVN_REASON="$SVN_REASON 주의: gx-tdd verify 게이트 미통과 상태입니다 ($SVN_GATE_LABEL). oh-my-gx:gx-verify 통과 후 커밋하세요."
+      SVN_REASON="$SVN_REASON 주의: gx-tdd verify 게이트 미통과 상태입니다 ($SVN_GATE_LABEL). gx-dev:gx-verify 통과 후 커밋하세요."
     fi
   fi
   respond deny "$SVN_REASON"

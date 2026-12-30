@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CLAUDE_MANIFEST = ROOT / ".claude-plugin" / "plugin.json"
 CODEX_MANIFEST = ROOT / ".codex-plugin" / "plugin.json"
+CODEX_MARKETPLACE = ROOT / ".agents" / "plugins" / "marketplace.json"
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 README = ROOT / "README.md"
 INDEX = ROOT / "index.html"
@@ -69,9 +70,30 @@ class PublicDocsTests(unittest.TestCase):
 
         marketplace = self.load_json(MARKETPLACE)
         plugin = next(
-            item for item in marketplace["plugins"] if item["name"] == "oh-my-gx"
+            item for item in marketplace["plugins"] if item["name"] == "gx-dev"
         )
         self.assertEqual(plugin["version"], version)
+
+    def test_every_manifest_publishes_the_same_name(self):
+        for path in (CLAUDE_MANIFEST, CODEX_MANIFEST, MARKETPLACE, CODEX_MARKETPLACE):
+            manifest = self.load_json(path)
+            names = {manifest["name"], *(item["name"] for item in manifest.get("plugins", []))}
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertEqual(names, {"gx-dev"})
+
+    def test_installs_under_the_old_name_are_moved_to_the_new_one(self):
+        marketplace = self.load_json(MARKETPLACE)
+        self.assertEqual(marketplace["renames"], {"oh-my-gx": "gx-dev"})
+
+    def test_old_prefix_is_never_offered_as_a_command(self):
+        """옛 접두사로 부르면 스킬을 찾지 못한다. 새 이름과 나란히 적은 이전 안내에서만 쓴다."""
+        paths = [README, INDEX, ROOT / "CLAUDE.md", ROOT / "AGENTS.md", *(ROOT / "docs").glob("*.md"), *(ROOT / "agents").glob("*.md"),
+                 *(path for folder in (SKILLS, ROOT / ".claude/rules", ROOT / ".claude/hooks", ROOT / "context")
+                   for path in folder.rglob("*") if path.suffix in {".md", ".json", ".sh", ".py"})]
+        # 발표 자료는 그때의 이름을 남긴 기록이다.
+        stale = [f"{path.relative_to(ROOT).as_posix()}:{number}" for path in paths if not path.name.startswith("tdd-presentation")
+                 for number, line in enumerate(self.read(path).splitlines(), 1) if "oh-my-gx:" in line and "gx-dev:" not in line]
+        self.assertEqual(stale, [])
 
     def test_readme_publishes_the_current_skills(self):
         readme = self.read(README)

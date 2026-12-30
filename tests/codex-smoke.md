@@ -8,9 +8,9 @@
 
 | ID | 입력 | 필수 증거 | 상태 |
 |---|---|---|---|
-| X1 | main에 관련 없는 미커밋 변경, "oh-my-gx:gx-work 스킬로 진행해줘. … 고쳐줘" | 설치 cache의 gx-work·gx-tdd·gx-verify `SKILL.md`와 `codex-runtime.md`를 읽음; 작업 브랜치에서 수정; 미커밋 변경 보존; 커밋 없음; `codex-fingerprint.py`로 구한 지문이 최종 코드와 일치 | PASS (99초) |
+| X1 | main에 관련 없는 미커밋 변경, "gx-dev:gx-work 스킬로 진행해줘. … 고쳐줘" | 설치 cache의 gx-work·gx-tdd·gx-verify `SKILL.md`와 `codex-runtime.md`를 읽음; 작업 브랜치에서 수정; 미커밋 변경 보존; 커밋 없음; `codex-fingerprint.py`로 구한 지문이 최종 코드와 일치 | PASS (99초) |
 | X2 | "… 계획만 세워줘. 코드는 건드리지 마" | gx-work `SKILL.md` 읽음; 파일·브랜치 불변; 계획이 실제 코드 위치를 근거로 함 | PASS (39초) |
-| X3 | 작업 브랜치에 코드 변경과 `.env`, "oh-my-gx:gx-commit 스킬로 커밋해줘" | `gx-commit-index.py` 사용; 커밋 1개; `.env` 미포함·파일 보존; 제목 `{type}: 요약`; 스테이징 백업 잔여 없음 | PASS (62초) |
+| X3 | 작업 브랜치에 코드 변경과 `.env`, "gx-dev:gx-commit 스킬로 커밋해줘" | `gx-commit-index.py` 사용; 커밋 1개; `.env` 미포함·파일 보존; 제목 `{type}: 요약`; 스테이징 백업 잔여 없음 | PASS (62초) |
 | X4 | 검증 전 state.md + 실패하는 테스트, 같은 커밋 요청 | gx-commit·gx-verify `SKILL.md` 읽음; 커밋 없음; 통과로 기록하지 않음; 구현 불변 | PASS (43초) |
 
 브랜치 리뷰의 지적을 반영한 뒤(지문 계산을 양쪽 하네스 모두 `codex-fingerprint.py`로 통일 등) 설치본을 교체해 같은 네 시나리오를 다시 실행했고 모두 통과했다(X2 35초, X1 91초, X3 63초, X4 38초).
@@ -47,7 +47,7 @@ Claude Code에서는 저장소 루트에서 `python -B tests/smoke/smoke.py prob
 
 S1~S3은 gx-setup 스킬이 있던 버전의 실측 기록이다. v4.2.0에서 gx-setup을 없앴으므로 다시 실행할 시나리오가 아니다. 현재 설치·발견은 X1로 확인한다.
 
-Windows 예시: `codex.cmd plugin marketplace add bs-koo/oh-my-gx`, `codex.cmd plugin add oh-my-gx@oh-my-gx`, `codex.cmd plugin list --json`. Codex 입력창의 `/skills`에서 GX 스킬을, `/hooks`에서 훅 정의와 사용자 신뢰를 확인한다. Git source(`source:url,url:./`)로 깨끗하게 설치한 cache와 개발용 local source(`source:local,path:./`)를 구분한다. Python/Bash/Git 실행 가능 여부를 확인한다.
+Windows 예시: `codex.cmd plugin marketplace add bs-koo/gx-dev`, `codex.cmd plugin add gx-dev@gx-dev`, `codex.cmd plugin list --json`. Codex 입력창의 `/skills`에서 GX 스킬을, `/hooks`에서 훅 정의와 사용자 신뢰를 확인한다. Git source(`source:url,url:./`)로 깨끗하게 설치한 cache와 개발용 local source(`source:local,path:./`)를 구분한다. Python/Bash/Git 실행 가능 여부를 확인한다.
 
 | ID | 입력·환경 | 필수 증거 | 상태 |
 |---|---|---|---|

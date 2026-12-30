@@ -34,7 +34,7 @@ class OrchestrationTests(unittest.TestCase):
         self.assertEqual(result["goal"], "기존 사용량 조회")
         # 같은 기능의 후속 요청은 묻지 않고 이어가고, 다른 기능은 합치지 않고 새 브랜치·워크트리로 시작하게 알린다.
         for needle in ("같은 기능의 후속 요청이면 이 브랜치에서 묻지 않고 이어갑니다", "다른 기능이면",
-                       "새 브랜치", "git worktree add <경로> -b <새 브랜치> <베이스>", "/oh-my-gx:gx-work <새 목표>"):
+                       "새 브랜치", "git worktree add <경로> -b <새 브랜치> <베이스>", "/gx-dev:gx-work <새 목표>"):
             self.assertIn(needle, result["reason"])
         self.assertNotIn("구버전", result["reason"])
         self.assertNotIn("read-only", result)

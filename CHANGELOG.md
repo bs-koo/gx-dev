@@ -1,11 +1,17 @@
 # Changelog
 
-## v5.0.0 (2026-12-29) — 작업 기록 폴더를 dev/로 옮기고 공유 기록을 줄인다 (작성 중)
+## v5.0.0 (2026-12-30) — 이름을 gx-dev로 바꾸고, 작업 기록을 dev/로 옮겨 팀이 함께 읽게 한다
 
-작업 기록 폴더(`.dev/`)가 프로젝트마다 제각각으로 불어나고, 예전 버전이 `.gitignore`에 넣은 줄 때문에 기록이 빠지는 문제를 고치는 개편이다. 여러 PR로 나눠 넣고 한 번에 릴리스한다. 이 절은 들어온 순서대로 채운다.
+작업 기록 폴더(`.dev/`)가 프로젝트마다 제각각으로 불어나고, 예전 버전이 `.gitignore`에 넣은 줄 때문에 기록이 빠지고, 다른 사람이 무엇을 하는지 기록으로 알 수 없던 문제를 고쳤다. 다른 GX 플러그인(gx-design·gx-security·gx-pm)과 이름도 맞췄다.
 
 ### 호환성 변경
 
+- **이름이 `oh-my-gx`에서 `gx-dev`로 바뀌었다.** 플러그인, 마켓플레이스, GitHub 저장소가 모두 `gx-dev`다.
+  - Claude Code: `marketplace.json`의 `renames` 표로 설치본이 자동으로 넘어간다. `/plugin marketplace update oh-my-gx`를 실행하고 다시 시작하면 `oh-my-gx`가 `gx-dev`로 바뀌고 켜짐 상태가 유지된다. 마켓플레이스는 등록할 때의 이름(`oh-my-gx`)으로 남아 계속 갱신된다. 새 주소를 또 등록하지 않는다.
+  - Codex: 자동으로 넘어가지 않는다. `codex plugin remove oh-my-gx@oh-my-gx`, `codex plugin marketplace remove oh-my-gx` 뒤 `codex plugin marketplace add bs-koo/gx-dev`, `codex plugin add gx-dev@gx-dev`로 다시 설치하고 `/hooks`에서 훅을 다시 신뢰한다.
+  - 부르는 이름은 `/oh-my-gx:gx-work`에서 `/gx-dev:gx-work`가 된다. `/gx-work`처럼 짧게 부르던 것은 그대로다. 프로젝트 `CLAUDE.md`·권한 설정·팀 문서에 적어 둔 옛 이름은 직접 바꾼다.
+  - 소개 페이지 주소는 `https://bs-koo.github.io/gx-dev/`로 바뀐다. 저장소 주소와 달리 옛 페이지 주소는 자동으로 이어지지 않는다.
+  - v2.0.0에서 없앤 옛 스킬 `gx-dev`와는 다른 것이다. 그 스킬이 남긴 기록(`pipeline: gx-dev`)은 지금처럼 자동으로 재개하지 않는다.
 - **새 작업 기록은 `dev/`에 만든다.** 진행 중이던 옛 작업은 `.dev/`에서 그대로 마무리하고, 폴더를 통째로 옮기지 않는다(여러 브랜치가 같은 파일을 옮기다 생기는 병합 충돌을 피한다). 프로젝트가 다른 용도로 쓰는 `dev/` 폴더가 있으면 건드리지 않고 `.dev/`를 계속 쓴다.
 - **작업 폴더에서는 `state.md`·`decisions.md`·`handoff.md`만 커밋한다.** 역할 보고(`reports/`), diff, 로그, 캡처, 임의로 만든 폴더는 그 컴퓨터에만 남는다. 커밋 준비가 처음 커밋 때 `dev/README.md`와 `.gitignore`·`.gitattributes`의 `gx-records` 블록을 넣어 이 규칙을 git이 지키게 한다. 옛 폴더 `.dev/`의 기록은 종전대로 커밋된다.
 - **커밋이 작업 계획표에 형식 오류를 새로 만들면 커밋 준비가 멈춘다**(같은 ID 두 번, 없는 작업에 의존, 네 낱말이 아닌 상태 등). 그 커밋 전부터 있던 오류는 `planWarnings`로 알리기만 한다.
@@ -34,8 +40,9 @@
 
 ### 검증
 
-- 기록 폴더 테스트 여덟 파일: `test_gx_records.py`(위치 판정·공유 규칙 36건), `test_gx_records_scripts.py`(스크립트·훅), `test_gx_records_fold.py`(접기와 행 보관 20건), `test_gx_records_plan.py`(계획표 읽기), `test_gx_records_closing.py`(마무리 점검 9건), `test_gx_records_commit.py`(커밋 준비 알림과 계획표 오류 16건), `test_gx_records_tidy.py`(기존 계획표 정리 18건), `test_gx_records_overview.py`(협업 조회 20건). 구현하기 전에 먼저 쓰고 실패를 확인했다. 프로젝트의 `dev/` 폴더가 기록으로 오인되지 않는지, Python이 없는 훅 경로가 같은 판정을 내는지 포함한다.
+- 기록 폴더 테스트 여덟 파일: `test_gx_records.py`(위치 판정·공유 규칙 36건), `test_gx_records_scripts.py`(스크립트·훅), `test_gx_records_fold.py`(접기와 행 보관 20건), `test_gx_records_plan.py`(계획표 읽기), `test_gx_records_closing.py`(마무리 점검 9건), `test_gx_records_commit.py`(커밋 준비 알림과 계획표 오류 16건), `test_gx_records_tidy.py`(기존 계획표 정리 18건), `test_gx_records_overview.py`(협업 조회 25건). 구현하기 전에 먼저 쓰고 실패를 확인했다. 프로젝트의 `dev/` 폴더가 기록으로 오인되지 않는지, Python이 없는 훅 경로가 같은 판정을 내는지 포함한다.
 - 2단계 커밋 기준 격리 사본에서 `test_gx_*` 528건과 훅 회귀 스크립트가 통과했다.
+- 이름 변경: 사용자 설정과 분리한 임시 폴더에서 Claude Code 2.1.358로 4.3.0을 설치하고 이름을 바꾼 5.0.0을 받는 상황을 재현했다. 마켓플레이스를 갱신한 다음 실행에서 `oh-my-gx@oh-my-gx` 4.3.0이 `gx-dev@oh-my-gx` 5.0.0으로 바뀌고 켜짐 상태가 유지됐다. 플러그인 이름만 바꾼 경우와 마켓플레이스 이름까지 바꾼 경우가 같았다. GitHub 저장소 이름을 실제로 바꾼 뒤의 확인은 릴리스 때 한다.
 - 실제 모델 스모크 11개(문서 개편 커밋 기준): 10개 통과. R2는 답이 맞았는데("`checkLimit`에서는 이 한도를 확인하지 않습니다") 판정식이 그 표현을 받지 않아 실패로 나왔다. 판정식에 "확인하지 않", "읽지 않"을 더했다.
 
 ## v4.3.0 (2026-12-29) — 작은 요청이 큰 절차로 번지지 않게 하고, 설계 비판을 거친 변경은 리뷰를 건너뛰지 않는다

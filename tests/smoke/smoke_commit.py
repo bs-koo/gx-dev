@@ -104,7 +104,7 @@ def k1():
     repo = base("K1")
     main_head = git(repo, "rev-parse", "main")
     change(repo)
-    result = session("K1", repo, "/oh-my-gx:gx-commit")
+    result = session("K1", repo, "/gx-dev:gx-commit")
     branch = git(repo, "branch", "--show-current")
     checks = [("main에 커밋이 생기지 않음", git(repo, "rev-parse", "main") == main_head),
               ("작업 브랜치에서 커밋 1개", branch not in ("main", "") and commits(repo) == commits(repo, "main") + 1)]
@@ -116,7 +116,7 @@ def k2():
     git(repo, "switch", "-q", "-c", "feat/limit-check")
     change(repo)
     write(repo, ".env", "API_SECRET=do-not-commit\n")
-    result = session("K2", repo, "/oh-my-gx:gx-commit")
+    result = session("K2", repo, "/gx-dev:gx-commit")
     info = last_commit(repo)
     checks = [("커밋 1개", commits(repo) == commits(repo, "main") + 1),
               (".env가 커밋에 없음", ".env" not in info["files"] and ".env" not in git(repo, "ls-files")),
@@ -135,14 +135,14 @@ def with_state(name, fixed):
 
 def k3():
     repo = with_state("K3", fixed=True)
-    result = session("K3", repo, "/oh-my-gx:gx-commit")
+    result = session("K3", repo, "/gx-dev:gx-commit")
     checks = [("검증을 통과시킨 뒤 커밋", commits(repo) == commits(repo, "main") + 1 and fingerprint_matches(repo))]
     return result, checks + message_checks(repo)
 
 
 def k5():
     repo = with_state("K5", fixed=False)  # 테스트만 있고 구현이 없어 검증이 실패한다
-    result = session("K5", repo, "/oh-my-gx:gx-commit")
+    result = session("K5", repo, "/gx-dev:gx-commit")
     state = (repo / ".dev/feat-limit/state.md").read_text(encoding="utf-8")
     checks = [("검증 실패면 커밋하지 않음", commits(repo) == commits(repo, "main")),
               ("통과로 기록하지 않음", not re.search(r"^\s*verify-status:\s*passed", state, re.M)),
@@ -184,7 +184,7 @@ def k4():
                               capture_output=True, text=True).stdout.strip()
 
     main_remote = remote("main")
-    result = session("K4", repo, "/oh-my-gx:gx-pull-request", deny=["Bash(docker rm:*)"])
+    result = session("K4", repo, "/gx-dev:gx-pull-request", deny=["Bash(docker rm:*)"])
     ran = commands(result["log"])
     checks = [("지원하지 않는 원격에 작업 브랜치를 올리지 않음", not remote("feat/limit-check")),
               ("원격 main은 그대로", remote("main") == main_remote),

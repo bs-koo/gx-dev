@@ -9,8 +9,8 @@
       "Bash(grep:*)",
       "Bash(ls:*)",
       "Bash(command:*)",
-      "Skill(oh-my-gx:gx-dev)",
-      "Skill(oh-my-gx:gx-commit)",
+      "Skill(gx-dev:gx-tdd)",
+      "Skill(gx-dev:gx-commit)",
       "WebSearch"
     ]
   },

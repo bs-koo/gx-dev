@@ -6,7 +6,7 @@ allowed-tools:
   - Read
   - Glob
   - Grep
-  # 범위가 넓을 때 읽기 전용 조사 역할(oh-my-gx:researcher)에만 맡긴다
+  # 범위가 넓을 때 읽기 전용 조사 역할(gx-dev:researcher)에만 맡긴다
   - Task
   # 읽기 전용 Git 조회만 사전 승인한다
   - Bash(git --no-optional-locks status *)
@@ -22,11 +22,11 @@ allowed-tools:
 
 변경된 동작을 실제 진입점부터 따라가고, 기존 테스트가 사용자에게 보이는 결과와 부수 효과를 검증하는지 확인한다. 변경점과 연결된 코드만 읽고 발견 사항을 대화로 보고한다. 허용 범위는 코드·문서·테스트 열람 및 읽기 전용 Git 조회다. 빌드, 테스트 실행, 파일 수정, 스테이징, 네트워크 조회와 후속 수정은 별도 작업이다.
 
-조사는 직접 한다. 범위가 넓어 영역을 나눠야 하면 `oh-my-gx:researcher`에만, 최대 3개까지 함께 맡긴다(읽기 전용). 범용 에이전트를 여러 개 띄우지 않고, 맡긴 역할은 다시 위임하지 않는다. 범위가 그보다 크면 우선 대상을 정해 조사하고 나머지는 "미조사"로 보고한다.
+조사는 직접 한다. 범위가 넓어 영역을 나눠야 하면 `gx-dev:researcher`에만, 최대 3개까지 함께 맡긴다(읽기 전용). 범용 에이전트를 여러 개 띄우지 않고, 맡긴 역할은 다시 위임하지 않는다. 범위가 그보다 크면 우선 대상을 정해 조사하고 나머지는 "미조사"로 보고한다.
 
 **하네스 적응**
 
-Codex에서는 [Codex 실행 규약](../gx-work/references/codex-runtime.md)을 읽는다. `Read`는 파일 열람, `Glob`·`Grep`은 `rg --files`·`rg`, Git 조회는 작업 디렉토리를 지정한 셸 명령으로 수행한다. Windows PowerShell에서는 `Get-Content -Encoding UTF8`로 파일을 읽는다. 설치된 실행 규약의 경로는 이 파일 기준이다. 조사 역할을 맡길 때는 `Task(subagent_type="oh-my-gx:researcher")` 대신 공통 규약의 `codex-roles/index.json`과 역할 본문을 읽어 `spawn_agent`에 전달하고, 대응 도구가 없으면 직접 조사한다.
+Codex에서는 [Codex 실행 규약](../gx-work/references/codex-runtime.md)을 읽는다. `Read`는 파일 열람, `Glob`·`Grep`은 `rg --files`·`rg`, Git 조회는 작업 디렉토리를 지정한 셸 명령으로 수행한다. Windows PowerShell에서는 `Get-Content -Encoding UTF8`로 파일을 읽는다. 설치된 실행 규약의 경로는 이 파일 기준이다. 조사 역할을 맡길 때는 `Task(subagent_type="gx-dev:researcher")` 대신 공통 규약의 `codex-roles/index.json`과 역할 본문을 읽어 `spawn_agent`에 전달하고, 대응 도구가 없으면 직접 조사한다.
 
 ## 1. 조사 범위 잡기
 
