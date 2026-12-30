@@ -42,9 +42,9 @@
 
 ## `foldable`·`foldableRows`
 
-`foldable`은 기준 브랜치에 이미 들어간 끝난 작업 폴더의 수, `foldableRows`는 기준 브랜치에서 이미 완료·폐기인 계획표 행의 수다. 접으면 폴더가 `dev/done/{작업}.md` 한 파일(인계 요약과 결정)로 바뀌고, 그 폴더에 있던 로컬 파일(보고·diff·캡처)도 함께 지워진다. 끝난 행은 계획표에서 `plan-archive.md`로 옮겨진다. 지운 것은 git 이력에 남는다.
+`foldable`은 기준 브랜치에 이미 들어간 끝난 작업 폴더의 수, `foldableRows`는 기준 브랜치에서 이미 완료·폐기인 계획표 행의 수다. 접으면 폴더가 `dev/done/{작업}.md` 한 파일(인계 요약과 결정)로 바뀌고, 그 폴더에 있던 로컬 파일(보고·diff·캡처)도 함께 지워진다. 끝난 행은 계획표에서 `plan-archive.md`로 옮겨진다. 커밋된 기록은 git 이력에 남지만 **커밋하지 않은 로컬 파일은 되돌릴 수 없다**.
 
-1. 접을 수 있는 작업과 옮길 행이 몇 개인지 알리고 접을지 묻는다. 대상을 먼저 보려면 아래 명령을 `--apply` 없이 실행한다. `candidates`가 접을 작업, `skipped`가 건너뛴 작업과 이유, `plan-rows`가 옮길 행이다.
+1. 아래 명령을 `--apply` 없이 실행해 대상을 본다. `candidates`가 접을 작업이고 그 안의 `local-files`·`local-bytes`가 함께 지워질 로컬 파일의 수와 크기다. `skipped`는 건너뛴 작업과 이유, `plan-rows`는 옮길 행이다. 접을 작업과 행의 수, 되돌릴 수 없이 지워질 로컬 파일의 수와 크기를 알리고 접을지 묻는다.
 
    ```
    python <플러그인 루트>/scripts/gx_records.py fold --project-root <프로젝트 루트> [--base <기준 브랜치>]

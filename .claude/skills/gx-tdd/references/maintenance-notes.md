@@ -11,7 +11,7 @@
 3. 추가할 때마다 아래 표에 근거를 남긴다. 근거가 없는 지시는 다음 정리 때 지운다.
 4. 각 `SKILL.md`는 LF 기준 8192바이트 이하다(`tests/test_gx_work_slim.py`가 확인한다).
 5. 코드로 막을 수 있는 것은 지시문이 아니라 훅이나 스크립트로 막는다.
-6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3 R4`도 돌린다(gx-context의 작업 계획 마무리 규칙을 바꿨을 때도 R4).
+6. 고친 뒤에는 실제 모델 스모크를 다시 돌린다: `python tests/smoke/smoke.py S1 S4 S7 S2 S3 S5`(리뷰 단계를 바꿨으면 `S6`도), `python tests/smoke/smoke_commit.py K1 K2 K3 K5 K4`(각 20~100초, 토큰 사용). gx-work의 연결을 바꿨으면 `python tests/smoke/smoke.py R1 R2 R3 R4 R5`도 돌린다(gx-context의 작업 계획 마무리 규칙을 바꿨을 때도 R4, 협업 조회나 `team-work.md`를 바꿨을 때도 R5).
 
 ## 추가·복원한 지시와 근거
 
@@ -48,7 +48,7 @@
 | 설계 비판을 거친 변경은 구현 뒤 `gx-dev:reviewer` 리뷰를 건너뛰지 않음. 리뷰 조건을 "설계 비판을 거친 변경과 고영향 변경"으로 쓰고, 계획 표의 검증 방법에 리뷰를 적게 함. `SKILL.md` 여유는 state 예시의 정렬 공백을 줄여 확보(LF 8,183바이트) | gx-tdd·`references/planning.md`·`references/review.md` | 스모크 S6에서 설계 비판은 받고 승인 뒤 리뷰를 건너뜀. main(v4.1.0) 포함 세 번 중 세 번. 고친 뒤 두 번 중 두 번 리뷰어 호출 | 2026-12-29 |
 | 실패 확인 실행의 출력은 실패한 테스트 이름이 남게 거름(끝 몇 줄만 자르지 않음) | gx-tdd `references/execution.md` | 스모크 S5·S6에서 `tail -N`으로 잘라 이름이 빠지고 같은 테스트를 한 번 더 실행. main 포함 세 번 | 2026-12-29 |
 | gx-visualize 스킬 제거. gx-work 표의 그림 행 삭제 | gx-work | 2026-12-09 이후 실제 프로젝트에서 호출 0건, 관련 테스트가 단위 테스트 줄 수의 45%, 스캐너의 PostgreSQL 결함 미해결. 마지막으로 들어 있는 버전은 v4.3.0. 사용자 결정 | 2026-12-29 |
-| 검증을 통과하면 [마무리](closing.md)를 따름: 인계 요약(`handoff.md`), 계획표 행·원장·`context/` 반영, 점검 도우미(`gx_records.py closing`). 빠진 채 커밋하려 하면 커밋 준비가 `closing`으로 알림 | gx-tdd·gx-commit `references/records.md`·`scripts/gx_records.py` | 사용자 결정("tdd 같은 스킬 종료 시 context 반영이나 dev 파일 반영이 잘 되게끔 손봐야"). 실측한 팀 프로젝트에서 작업 폴더 87개 중 인계 문서의 이름과 위치가 제각각이었고 계획표 상태가 자유 서술로 남아 있었음. 지시문만으로 두지 않고 도우미가 빠진 항목을 냄 | 2026-12-29~30 |
+| 검증을 통과하면 [마무리](closing.md)를 따름: 인계 요약(`handoff.md`), 계획표 행·원장·`context/` 반영, 점검 도우미(`gx_records.py closing`). 빠진 채 커밋하려 하면 커밋 준비가 `closing`으로 알림 | gx-tdd·gx-commit `references/records.md`·`scripts/gx_records.py` | 사용자 결정("tdd 같은 스킬 종료 시 context 반영이나 dev 파일 반영이 잘 되게끔 손봐야"). 실측한 팀 프로젝트에서 작업 폴더 87개 중 인계 문서의 이름과 위치가 제각각이었고 계획표 상태가 자유 서술로 남아 있었음. 지시문만으로 두지 않고 도우미가 빠진 항목을 냄. 2026-12-30 스모크 S1·S4에서 `closing.md`를 열지 않고 바로 보고해 인계 요약이 없었음. 지시를 늘리지 않고, 보고 직전에 부르는 검증 도우미 `close`가 남은 마무리를 돌려주게 함 | 2026-12-29~30 |
 | 작업 기록은 `dev/`에 두고 작업 폴더에서 `state.md`·`decisions.md`·`handoff.md`만 커밋. 끝난 작업은 `done/{작업}.md`로 접고 계획표의 끝난 행은 `plan-archive.md`로 옮김. 접는 일은 커밋 때 알리고 사용자가 정함 | gx-commit·gx-context·gx-tdd·`scripts/gx_records.py` | 사용자 결정(보고·diff·캡처는 커밋에서 뺌, 머지된 작업 폴더는 접고 지움, 폴더 이름 변경). 실측: 추적 파일 2,989개·49MiB 중 역할 보고가 44%, 작업 폴더 87개 중 78개는 브랜치가 이미 없음 | 2026-12-29 |
 | 계획에 적은 파일을 다른 원격 브랜치와 대조하고, 같은 파일을 고치는 브랜치를 계획에 한 줄로 적음. 커밋 때는 도우미가 `overlap`으로 알림 | gx-work `references/team-work.md`·gx-tdd `references/planning.md`·gx-commit `references/records.md`·`scripts/gx_records.py` | 사용자 요청(다른 사람이 다른 AI로 병렬 개발할 때 기록을 읽고 참고하게). 전에는 남의 진행 상황을 계획표 행과 원격 브랜치 유무로만 알 수 있었음. 담당자·갱신 시각은 지시로 적게 하지 않고 git에서 읽음 | 2026-12-30 |
 | 플러그인·마켓플레이스·저장소 이름을 `oh-my-gx`에서 `gx-dev`로 바꿈. 위 행들의 역할 이름 접두사도 새 이름으로 고쳐 적었다(그때 실제 접두사는 `oh-my-gx:`) | 전체 | 사용자 결정(gx-design·gx-security·gx-pm과 이름 통일). v2.0.0에서 없앤 옛 스킬 `gx-dev`와 글자가 같아, 옛 기록을 가리킬 때는 `pipeline: gx-dev`처럼 값으로 적고 `/gx-dev`를 스킬처럼 단독으로 쓰지 않는다(`test_codex_release_audit.py`가 확인) | 2026-12-30 |

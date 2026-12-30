@@ -845,8 +845,8 @@ def staged_plan_errors(root, staged):
 HANDOFF_SECTIONS = ("바꾼 것", "확인한 것", "확인하지 못한 것")
 
 
-def closing(root, base=None):
-    """지금 브랜치의 작업에서 마무리가 덜 된 항목.
+def closing(root, base=None, since=None):
+    """지금 브랜치의 작업에서 마무리가 덜 된 항목. since(초)를 주면 그보다 먼저 쓴 인계 요약은 고쳐 쓸 것으로 본다.
 
     items의 각 항목은 id(verify·handoff·plan-row·ledger·decisions), state(ok가 아니면 할 일), detail이다.
     todo는 state가 ok가 아닌 항목이다. 작업 기록이 없는 브랜치는 할 일이 없다.
@@ -883,11 +883,13 @@ def closing(root, base=None):
 
     handoff = read(folder / "handoff.md")
     if not handoff.strip():
-        add("handoff", "missing", "인계 요약(handoff.md)이 없습니다")
+        add("handoff", "missing", f"인계 요약이 없습니다. {result['folder']}/handoff.md에 다음 절로 씁니다: " + ", ".join(HANDOFF_SECTIONS))
     else:
         absent = [name for name in HANDOFF_SECTIONS if not re.search(r"^#+\s*" + re.escape(name), handoff, re.M)]
         if absent:
             add("handoff", "incomplete", "인계 요약에 다음 절이 없습니다: " + ", ".join(absent))
+        elif since and (folder / "handoff.md").stat().st_mtime < since:
+            add("handoff", "stale", f"{result['folder']}/handoff.md가 이번 검증 전에 쓴 것입니다. 이번에 바뀐 내용을 반영해 고쳐 씁니다")
         else:
             add("handoff", "ok", "인계 요약이 있습니다")
 

@@ -38,7 +38,7 @@
 python <플러그인 루트>/scripts/gx_records.py closing --project-root <프로젝트 루트>
 ```
 
-`todo`가 비어 있으면 끝이다. 항목이 있으면 `detail`대로 처리한다.
+검증 도우미의 `close`도 같은 점검 결과를 `closing`으로 돌려준다. `todo`가 비어 있으면 끝이다. 항목이 있으면 `detail`대로 처리한다.
 
 - `handoff`: 인계 요약이 없거나 절이 빠졌다. 1번대로 쓴다.
 - `plan-row`·`ledger`: 계획표의 그 행이나 원장의 요구사항이 아직 열려 있다. 2번의 기준을 충족했으면 바꾸고, 부분 완료라 그대로 두는 것이면 완료 보고에 그 이유를 적는다.

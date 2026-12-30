@@ -83,6 +83,7 @@ gx-dev:gx-work로 이 기획서의 기능을 구현하고 검증해줘.
 v5.0.0에서 플러그인·마켓플레이스·저장소 이름이 `oh-my-gx`에서 `gx-dev`로 바뀌었습니다.
 
 - **Claude Code**: `/plugin marketplace update oh-my-gx`를 실행하고 Claude Code를 다시 시작하면 설치된 플러그인이 `gx-dev`로 자동으로 바뀝니다. 마켓플레이스는 등록할 때의 이름 `oh-my-gx`로 남아 계속 갱신됩니다. 새 주소를 또 등록하면 같은 플러그인이 두 번 보이므로 등록하지 마세요. 자동으로 바뀌지 않으면 `/plugin install gx-dev@oh-my-gx`로 설치합니다.
+- **팀 저장소의 `.claude/settings.json`에 켜 둔 경우**: 적힌 이름은 자동으로 바뀌지만 설치는 이어지지 않습니다. 바뀐 `settings.json`을 커밋하고, 팀원마다 터미널에서 `claude plugin install gx-dev@oh-my-gx --scope project`를 한 번 실행합니다.
 - **Codex**: 자동으로 바뀌지 않습니다. 옛 것을 지우고 다시 설치한 뒤 `/hooks`에서 훅을 다시 신뢰합니다.
 
   ```powershell

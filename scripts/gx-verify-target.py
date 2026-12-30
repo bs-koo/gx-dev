@@ -276,6 +276,20 @@ def load_session(root, location):
     return session, directory, saved
 
 
+def closing_notice(root, target, started):
+    """검증을 통과한 작업에서 아직 남은 마무리. close의 출력은 모델이 결과를 보고하기 직전에 보므로 여기서 알린다."""
+    if target != 'worktree':
+        return {}  # 커밋·PR 단계의 재검증은 커밋 준비가 따로 알린다
+    try:
+        left = records.closing(root, since=started)['todo']
+    except (OSError, ValueError):
+        return {}
+    if not left or any(item['id'] == 'verify' for item in left):
+        return {}
+    guide = Path(__file__).resolve().parents[1] / '.claude/skills/gx-tdd/references/closing.md'
+    return {'closing': left, 'next': f'완료를 보고하기 전에 남은 마무리를 하세요. 방법: {guide.as_posix()}'}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cwd', required=True, type=Path)
@@ -320,8 +334,9 @@ def main():
                     except ValueError as exc:
                         raise changed_error(str(exc), '', directory, before) from exc
             else:
+                started = (session / 'target.json').stat().st_mtime
                 shutil.rmtree(session)
-                result = {'closed': True}
+                result = {'closed': True, **closing_notice(root, result['target'], started)}
         sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + '\n').encode('utf-8'))
         return 0
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
