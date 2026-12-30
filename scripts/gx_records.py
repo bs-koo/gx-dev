@@ -317,11 +317,11 @@ def setup(root):
 
 
 STRAY_PLAN = (f"옛 계획표 {LEGACY}/{PLAN}가 함께 있습니다. {NAME}/{PLAN}만 읽으므로 옛 계획표에 적은 작업은 보이지 않습니다. "
-              f"4.x를 쓰는 팀원이 만들었을 수 있습니다. 그 행을 {NAME}/{PLAN}로 옮기고 옛 계획표를 지웁니다")
+              f"이전 버전을 쓰는 팀원이 만들었을 수 있습니다. 그 행을 {NAME}/{PLAN}로 옮기고 옛 계획표를 지웁니다")
 
 
 def stray_plan(root):
-    """계획표를 dev/로 옮긴 뒤에 옛 폴더에도 계획표가 있으면 알릴 말, 아니면 None. 4.x는 옛 자리만 읽고 거기에 새로 만든다."""
+    """계획표를 dev/로 옮긴 뒤에 옛 폴더에도 계획표가 있으면 알릴 말, 아니면 None. 이전 버전은 옛 자리만 읽고 거기에 새로 만든다."""
     root = Path(root)
     return STRAY_PLAN if owned(root) and all((root / name / PLAN).is_file() for name in (NAME, LEGACY)) else None
 
