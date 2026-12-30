@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from unittest import mock
 
 from test_gx_aux_delivery import INDEX, DeliveryFixture
 
@@ -375,6 +376,26 @@ class CommitPrepareTests(DeliveryFixture):
         self.write(self.root, 'app.txt', 'changed\n')
         self.helper(INDEX, {'action': 'prepare', 'cwd': str(self.root), 'paths': ['no-such-file.txt']}, success=False)
         self.assertEqual(self.staged(), [])
+
+    def test_git_that_dies_without_a_message_is_named_with_its_exit_code(self):
+        spec = importlib.util.spec_from_file_location('gx_commit_index', INDEX)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        died = subprocess.CompletedProcess([], 0xC0000142, b'', b'')
+        with mock.patch.object(module.subprocess, 'run', return_value=died), self.assertRaises(ValueError) as caught:
+            module.git(self.root, '--literal-pathspecs', 'add', '-A')
+        self.assertIn('git add', str(caught.exception))
+        self.assertIn('0xc0000142', str(caught.exception))
+
+    def test_restore_removes_its_backup_and_a_second_use_asks_to_prepare_again(self):
+        self.write(self.root, 'app.txt', 'changed\n')
+        other, prepared = Path(self.snapshot()), Path(self.index('prepare')['snapshot'])
+        self.index('restore', snapshot=str(prepared))
+        self.assertEqual((prepared.exists(), other.exists()), (False, True))
+        self.assertEqual(self.git(self.root, 'diff', '--cached', '--name-only').stdout, '')
+        proc = self.helper(INDEX, {'action': 'commit', 'cwd': str(self.root), 'snapshot': str(prepared),
+                                   'messageFile': str(self.write(self.parent, 'm.txt', 'fix: 요약\n'))}, success=False)
+        self.assertIn('prepare부터', proc.stderr)
 
     def test_prepare_keeps_the_snapshot_when_restore_fails(self):
         """되돌리기까지 실패하면 원래 스테이징의 유일한 사본을 지우지 않고 위치를 알린다."""

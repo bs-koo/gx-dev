@@ -21,6 +21,7 @@ import gx_records as records  # noqa: E402
 # 질문 대기·모델 기록·로그·증거(dev-sharing.gitignore 런타임 항목)와 이전 버전이 남긴 위험 수용 토큰은 .gitignore 상태와 무관하게 뺀다.
 # porcelain.now(리뷰 판정마다 새로 만드는 비교본)·reports의 태스크 diff 사본은 리뷰 직전에 다시 수집해 재개에 쓰지 않는다.
 # .dev/worktrees 아래 Git 워크트리는 add -A가 gitlink로 담으므로 통째로 뺀다.
+# 빼는 것은 추가와 수정이다. 예전에 커밋된 이런 파일을 지운 것(끝난 작업 접기)은 커밋해야 저장소에서 사라진다.
 RUNTIME = ['.dev/*/ralph.lock', '.dev/*/iter-*.log', '.dev/*/auto-stash.txt', '.dev/architecture', '.dev/worktrees', '.dev/*/visual/*', '.dev/main/decisions.md', '.dev/master/decisions.md', '.dev/develop/decisions.md', '.dev/trunk/decisions.md', '.dev/*/pending-question.json', '.dev/*/answered-question.json', '.dev/*/.question-lock', '.dev/*/model-dispatches.jsonl', '.dev/*/discarded-question-*.json', '.dev/*/logs/*', '.dev/*/evidence/*', '.dev/*/verify-risk-accepted', '.dev/*/rgr-*-porcelain.now.txt', '.dev/*/reports/*-diff*.txt']
 
 
@@ -55,7 +56,10 @@ def git(root, *args, check=True, index=None, input_data=None, timeout=30):
     proc = subprocess.run(['git', *options, *args], input=input_data,
                           cwd=root, capture_output=True, timeout=timeout, env=env)
     if check and proc.returncode:
-        raise ValueError(proc.stderr.decode('utf-8', errors='replace').strip())
+        # PC가 몹시 바쁠 때 Windows에서 git이 아무 말 없이 죽기도 한다. 무엇이 실패했는지 알 수 있게 명령과 종료 코드를 남긴다.
+        command = next((word for word in args if not word.startswith('-')), 'git')
+        raise ValueError(proc.stderr.decode('utf-8', errors='replace').strip() or
+                         f'git {command}이(가) 메시지 없이 실패했습니다(종료 코드 {proc.returncode:#x}). 다시 시도하세요')
     return proc
 
 
@@ -84,6 +88,11 @@ def keep_time(path, mtime_ns):
     os.utime(path, ns=(mtime_ns, mtime_ns))
 
 
+# ls-files --stage --debug가 항목마다 붙이는 캐시 정보. 남은 바이트를 잘라 복사하지 않고 자리에서 맞춰 본다(파일이 많은 저장소에서 몇 초 차이가 난다).
+INDEX_DEBUG = re.compile(rb'  ctime: [^\n]*\n  mtime: [^\n]*\n  dev: [^\n]*\n'
+                         rb'  uid: [^\n]*\n  size: [^\n]*\tflags: ([0-9a-fA-F]+)\n')
+
+
 def semantic_index(root, index):
     """stat/감시 캐시를 제외하고 blob·mode·stage·영구 플래그를 비교한다."""
     if index_bytes(index) is None:
@@ -93,14 +102,13 @@ def semantic_index(root, index):
     cursor = 0
     while cursor < len(data):
         end = data.index(b'\x00', cursor)
-        debug = re.match(rb'  ctime: [^\n]*\n  mtime: [^\n]*\n  dev: [^\n]*\n'
-                         rb'  uid: [^\n]*\n  size: [^\n]*\tflags: ([0-9a-fA-F]+)\n', data[end + 1:])
+        debug = INDEX_DEBUG.match(data, end + 1)
         if debug is None:
             raise ValueError('index debug 형식을 확인할 수 없습니다')
         # assume-unchanged, intent-to-add, skip-worktree는 stat 갱신과 구분한다.
         flags = int(debug.group(1), 16) & (0x8000 | 0x20000000 | 0x40000000)
         signature.update(data[cursor:end] + b'\x00' + flags.to_bytes(4, 'big'))
-        cursor = end + 1 + debug.end()
+        cursor = debug.end()
     return signature.hexdigest()
 
 
@@ -252,8 +260,9 @@ def prepare(root, payload):
             raise ValueError(f'스테이징을 되돌리지 못했습니다({failed}). 원래 index는 {snapshot}에 보존했습니다') from failed
         shutil.rmtree(snapshot, ignore_errors=True)
         raise
-    if plan_existing:
-        result['planWarnings'] = plan_existing
+    stray = records.stray_plan(root)
+    if plan_existing or stray:
+        result['planWarnings'] = [*plan_existing, *([stray] if stray else [])]
     if setup_changed:
         result['recordsSetup'] = setup_changed
     if scratch:
@@ -262,6 +271,10 @@ def prepare(root, payload):
     hidden = records.ignored_by(root)
     if hidden:
         result['recordsIgnored'] = hidden
+    # 옛 폴더(.dev/)에서 이어 가는 작업의 새 기록이 .gitignore 때문에 빠졌으면 그 파일을 알린다.
+    left_out = records.hidden_records(root)
+    if left_out:
+        result['recordsHidden'] = left_out
     # 기준 브랜치에 이미 들어간 끝난 작업 폴더와 계획표의 끝난 행의 수. 접는 일은 사용자가 정한다(gx_records.py fold --apply).
     try:
         finished = records.fold(root, measure=False)
@@ -394,8 +407,9 @@ def preview(root, payload):
         reasons = []
         if path in excluded:
             reasons.append('명시 제외')
-        if any(path == pattern or path.startswith(pattern.rstrip('/') + '/') or fnmatch.fnmatchcase(path, pattern)
-               for pattern in runtime(root)):
+        if os.path.lexists(root / path) and any(
+                path == pattern or path.startswith(pattern.rstrip('/') + '/') or fnmatch.fnmatchcase(path, pattern)
+                for pattern in runtime(root)):
             reasons.append('runtime/시각화 산출물·보호 브랜치 결정 기록')
         if path in local:
             reasons.append('devArtifacts: local — .dev 작업 기록은 이 PC에만 둠')
@@ -452,6 +466,8 @@ def run(payload):
     snapshot = Path(payload['snapshot']).resolve()
     if snapshot.parent != base or not snapshot.name.startswith('commit-'):
         raise ValueError('현재 worktree의 관리되는 index snapshot 경로가 아닙니다')
+    if not snapshot.is_dir():
+        raise ValueError('이미 되돌렸거나 커밋을 마친 snapshot입니다. prepare부터 다시 하세요')
     finished = False
     with exclusive(snapshot / 'operation.lock'):
         meta = json.loads((snapshot / 'metadata.json').read_text(encoding='utf-8'))
@@ -555,7 +571,13 @@ def run(payload):
                             git(root, '--literal-pathspecs', 'add', '-A', '--', *present, index=staged_index,
                                 timeout=STAGE_TIMEOUT)
                     if meta['head'][0]:
+                        removed = git(root, 'diff', '--cached', '--name-only', '--no-renames', '--diff-filter=D', '-z',
+                                      meta['head'][0], '--', *runtime(root), index=staged_index).stdout.split(b'\x00')
+                        removed = [p for p in removed if p and p.decode('utf-8') not in excluded]
                         git(root, 'reset', '-q', meta['head'][0], '--', *specs, index=staged_index)
+                        if removed:
+                            git(root, 'update-index', '--force-remove', '-z', '--stdin', index=staged_index,
+                                input_data=b''.join(p + b'\x00' for p in removed))
                     else:
                         git(root, 'rm', '-r', '-f', '--cached', '--ignore-unmatch', '--', *specs,
                             index=staged_index)
@@ -576,7 +598,7 @@ def run(payload):
                         elif unstaged:
                             git(root, 'rm', '-r', '-f', '--cached', '--ignore-unmatch', '--',
                                 *(':(literal)' + p for p in unstaged), index=staged_index)
-                    assert_excluded(root, specs, index=staged_index, base=meta['head'][0])
+                    assert_excluded(root, excluded, index=staged_index, base=meta['head'][0])
                     # 검증 지문에서 제외하는 .dev도 실제 커밋에 포함되므로 전체 트리를 보존한다.
                     expected_tree = git(root, 'write-tree', index=staged_index).stdout.decode('ascii').strip()
                     candidate = index_bytes(staged_index)
@@ -611,8 +633,7 @@ def run(payload):
                 if refresh:
                     result['refreshed'] = True
             elif action == 'assert-excluded':
-                assert_excluded(root, [':(literal)' + p for p in meta['excludes']] + runtime(root),
-                                base=meta['head'][0])
+                assert_excluded(root, meta['excludes'], base=meta['head'][0])
                 result = {'excluded': True}
             elif action == 'restore':
                 original_path = snapshot / 'original.index'
@@ -636,24 +657,27 @@ def run(payload):
                             keep_time(replacement, meta['originalMtimeNs'])
                         # Windows에서는 열린 파일의 rename이 불가능하므로 닫힌 사본을 교체한다.
                         os.replace(replacement, index)
-                meta['expectedHash'] = meta['originalHash']
-                meta['expectedEntries'] = semantic_index(root, index)
-                save(snapshot, meta)
-                result = {'restored': True, 'snapshot': str(snapshot)}
+                # 원래 스테이징으로 돌아왔으므로 백업은 더 쓰지 않는다.
+                finished = True
+                result = {'restored': True}
             else:
                 raise ValueError('알 수 없는 action')
     if finished:
-        # operation.lock 해제 뒤 이 실행의 빈 snapshot 디렉터리만 지운다. 다른 실행의 snapshot은 건드리지 않는다.
+        # operation.lock 해제 뒤 이 실행의 snapshot 디렉터리만 지운다. 다른 실행의 snapshot은 건드리지 않는다.
         shutil.rmtree(snapshot, ignore_errors=True)
     return result
 
 
-def assert_excluded(root, specs, index=None, base=None):
+def assert_excluded(root, excluded, index=None, base=None):
+    """명시 제외 경로는 어떤 변경도, 실행 중 파일은 추가·수정이 index에 없어야 한다."""
+    literal = [':(literal)' + p for p in excluded]
     if base == '':
-        changed = git(root, 'ls-files', '--stage', '-z', '--', *specs, index=index).stdout
+        changed = git(root, 'ls-files', '--stage', '-z', '--', *literal, *runtime(root), index=index).stdout
     else:
-        revision = [base] if base is not None else []
-        changed = git(root, 'diff', '--cached', '--name-only', '-z', *revision, '--', *specs, index=index).stdout
+        listing = ['diff', '--cached', '--name-only', '--no-renames', '-z', *([base] if base is not None else [])]
+        changed = git(root, *listing, '--diff-filter=d', '--', *runtime(root), index=index).stdout
+        if literal:
+            changed += git(root, *listing, '--', *literal, index=index).stdout
     if changed:
         raise ValueError('명시 제외/runtime 경로가 index에 남았습니다')
 

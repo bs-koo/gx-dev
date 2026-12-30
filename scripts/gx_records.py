@@ -5,6 +5,7 @@
 프로젝트가 다른 용도로 쓰는 dev/ 폴더는 기록 폴더로 보지 않는다. 그런 프로젝트는 .dev/를 계속 쓴다.
 """
 import argparse
+from collections import Counter
 from datetime import datetime
 import importlib.util
 import json
@@ -249,6 +250,15 @@ def _replace_block(path, block):
     return True
 
 
+def _ignore_rule(root, relative, *options):
+    """그 경로를 무시하는 규칙('출처:줄:패턴'). 무시되지 않으면 None이다."""
+    # -v는 예외 규칙이 맞아 무시되지 않을 때도 0을 돌려주므로 판정은 -q로 한다.
+    if _git(root, "check-ignore", "-q", *options, "--", relative)[0]:
+        return None
+    detail = _git(root, "check-ignore", "-v", *options, "--", relative)[1]
+    return detail.split("\t", 1)[0].strip() or "규칙 위치를 확인하지 못함"
+
+
 def ignored_by(root):
     """dev/의 공유 기록이 git에서 무시되면 그 규칙('출처:줄:패턴'), 아니면 None. dev/를 기록 폴더로 쓰지 않아도 None이다.
 
@@ -257,12 +267,24 @@ def ignored_by(root):
     root = Path(root)
     if not owned(root):
         return None
-    for probe in (f"{NAME}/gx-ignore-probe/state.md", f"{NAME}/{PLAN}"):
-        # -v는 예외 규칙이 맞아 무시되지 않을 때도 0을 돌려주므로 판정은 -q로 한다.
-        if _git(root, "check-ignore", "-q", "--no-index", "--", probe)[0] == 0:
-            detail = _git(root, "check-ignore", "-v", "--no-index", "--", probe)[1]
-            return detail.split("\t", 1)[0].strip() or "규칙 위치를 확인하지 못함"
-    return None
+    rules = (_ignore_rule(root, probe, "--no-index") for probe in (f"{NAME}/gx-ignore-probe/state.md", f"{NAME}/{PLAN}"))
+    return next(filter(None, rules), None)
+
+
+def hidden_records(root):
+    """옛 폴더(.dev/)에서 진행 중인 지금 작업의 공유 기록 가운데, 새로 만들었는데 git이 무시해 커밋에 담기지 않는 파일.
+
+    예전 버전이 .gitignore에 .dev를 넣은 프로젝트에서는 이미 추적하던 state.md는 커밋되고 새로 쓴 handoff.md만 조용히 빠진다.
+    """
+    root = Path(root)
+    status, head = _git(root, "symbolic-ref", "--quiet", "HEAD")
+    if status or not head.startswith("refs/heads/"):
+        return []
+    folder = work_dir(root, head.strip()[len("refs/heads/"):].replace("/", "-"))
+    if folder.parent.name != LEGACY:
+        return []
+    found = [(folder / name).relative_to(root).as_posix() for name in SHARED if (folder / name).is_file()]
+    return [path for path in found if _ignore_rule(root, path)]
 
 
 def setup(root):
@@ -270,7 +292,7 @@ def setup(root):
 
     기록이 아직 없거나 dev/가 다른 용도의 폴더면 아무것도 하지 않는다. 다시 실행해도 결과가 같다.
     - dev/README.md: 폴더 안내. 없을 때만 만든다.
-    - 옛 작업 계획표(.dev/plan.md)를 dev/plan.md로 옮긴다. 새 계획표가 이미 있으면 그대로 둔다.
+    - 옛 작업 계획표와 보관 파일(.dev/plan.md·plan-archive.md)을 dev/로 옮긴다. 새 파일이 이미 있으면 그대로 둔다.
     - Git 저장소면 .gitignore와 .gitattributes에 기록 폴더 블록을 넣는다.
     """
     root = Path(root)
@@ -281,16 +303,41 @@ def setup(root):
     if not readme.exists():
         ensure_home(root)
         changed.append(f"{NAME}/{README}")
-    legacy_plan, plan = root / LEGACY / PLAN, root / NAME / PLAN
-    if legacy_plan.is_file() and not legacy_plan.is_symlink() and not plan.exists():
-        os.replace(legacy_plan, plan)
-        changed += [f"{LEGACY}/{PLAN}", f"{NAME}/{PLAN}"]
+    for name in (PLAN, ARCHIVE):
+        legacy, moved = root / LEGACY / name, root / NAME / name
+        if legacy.is_file() and not legacy.is_symlink() and not moved.exists():
+            os.replace(legacy, moved)
+            changed += [f"{LEGACY}/{name}", f"{NAME}/{name}"]
     if (root / ".git").exists():
         if _replace_block(root / ".gitignore", IGNORE_BLOCK):
             changed.append(".gitignore")
         if _replace_block(root / ".gitattributes", ATTRIBUTES_BLOCK):
             changed.append(".gitattributes")
     return sorted(changed)
+
+
+STRAY_PLAN = (f"옛 계획표 {LEGACY}/{PLAN}가 함께 있습니다. {NAME}/{PLAN}만 읽으므로 옛 계획표에 적은 작업은 보이지 않습니다. "
+              f"4.x를 쓰는 팀원이 만들었을 수 있습니다. 그 행을 {NAME}/{PLAN}로 옮기고 옛 계획표를 지웁니다")
+
+
+def stray_plan(root):
+    """계획표를 dev/로 옮긴 뒤에 옛 폴더에도 계획표가 있으면 알릴 말, 아니면 None. 4.x는 옛 자리만 읽고 거기에 새로 만든다."""
+    root = Path(root)
+    return STRAY_PLAN if owned(root) and all((root / name / PLAN).is_file() for name in (NAME, LEGACY)) else None
+
+
+def _settle_home(root):
+    """계획표를 고치거나 작업을 접기 전에 dev/를 갖춘다(안내 README, 공유 규칙, 옛 계획표와 보관 파일 옮기기).
+
+    바꾼 경로(저장소 상대)를 돌려준다. 옛 폴더에 보관 파일을 새로 만들면 안 된다. .gitignore에 .dev가 있는 프로젝트에서는
+    계획표에서 행이 빠진 것만 커밋되고, 옮긴 행이 담긴 보관 파일은 빠진다.
+    """
+    root = Path(root)
+    if home(root) != NAME:
+        return []
+    created = not (root / NAME / README).exists()
+    ensure_home(root)
+    return sorted({*setup(root), *([f"{NAME}/{README}"] if created else [])})
 
 
 # ---------------------------------------------------------------------------
@@ -300,6 +347,8 @@ _STATE_KEYS = (("브랜치", "branch"), ("작업 ID", "work-id"), ("목표", "go
 _STATE_FIELD = re.compile(r"^\s*([a-z][a-z-]*):\s*(.*?)\s*$")
 # 인계 요약 없이 끝난 옛 작업은 state.md 본문을 대신 싣는다. 너무 길면 여기서 자른다.
 _STATE_BODY_LIMIT = 20000
+# 접힌 기록에 이름을 남기는 문서 수. 나머지는 수만 적는다.
+_REMOVED_SHOWN = 30
 
 
 def _git_bytes(root, *args, data=None):
@@ -333,14 +382,21 @@ def state_header(text, wanted=None):
     return fields
 
 
-def done_text(slug, state_text, handoff_text, decisions_text):
-    """접힌 기록의 본문. 입력이 같으면 결과도 같다. 두 사람이 같은 작업을 각자 접어도 충돌하지 않게 하기 위해서다."""
+def done_text(slug, state_text, handoff_text, decisions_text, folder=None, removed=()):
+    """접힌 기록의 본문. 입력이 같으면 결과도 같다. 두 사람이 같은 작업을 각자 접어도 충돌하지 않게 하기 위해서다.
+
+    removed는 폴더와 함께 지우는 커밋된 파일(folder 기준 상대경로)이다. 문서 이름을 남겨 git 이력에서 찾을 수 있게 한다.
+    """
     fields = state_header(state_text or "")
-    lines = [MARKER, f"# {slug}", "", "| 항목 | 값 |", "|---|---|"]
-    lines += [f"| {label} | {fields[key].replace('|', '&#124;')} |" for label, key in _STATE_KEYS if fields.get(key)]
+    lines = [MARKER, f"# {slug}"]
+    values = [f"| {label} | {fields[key].replace('|', '&#124;')} |" for label, key in _STATE_KEYS if fields.get(key)]
+    if values:
+        lines += ["", "| 항목 | 값 |", "|---|---|", *values]
     lines += ["", "## 인계 요약", ""]
     if handoff_text and handoff_text.strip():
         lines.append(handoff_text.strip())
+    elif not (state_text or "").strip():
+        lines.append("인계 요약도 작업 기록(state.md)도 없이 끝난 작업이다.")
     else:
         lines.append("인계 요약 없이 끝난 작업이다. 아래는 접기 전 작업 기록(state.md)이다.")
         body = (state_text or "").strip()
@@ -350,6 +406,12 @@ def done_text(slug, state_text, handoff_text, decisions_text):
             lines += ["", body]
     lines += ["", "## 결정", ""]
     lines.append(decisions_text.strip() if decisions_text and decisions_text.strip() else "기록된 결정 없음.")
+    if removed:
+        documents = sorted(name for name in removed if "/" not in name and name.lower().endswith(".md"))[:_REMOVED_SHOWN]
+        rest = len(removed) - len(documents)
+        lines += ["", "## 함께 지운 파일", "", f'내용은 git 이력에서 본다: `git log --all --stat -- "{folder}"`', ""]
+        lines += [f"- {name}" for name in documents]
+        lines += [f"- {'그 밖의 ' if documents else ''}파일 {rest}개"] if rest else []
     return "\n".join(lines) + "\n"
 
 
@@ -379,6 +441,7 @@ def base_ref(root, base=None):
     """끝난 작업이 들어가는 기준 브랜치. 원격 추적 참조를 먼저 쓰고(네트워크 조회 없음) 없으면 로컬 브랜치다. (이름, 커밋) 또는 (None, None).
 
     base를 주지 않으면 지금 작업의 기록, 프로젝트 설정, 원격 기본 브랜치, develop, main, master 순으로 찾는다.
+    origin/develop처럼 원격 이름을 붙여 적은 값도 받는다.
     """
     def guesses():
         yield _work_base(root)
@@ -388,6 +451,7 @@ def base_ref(root, base=None):
         yield from ("develop", "main", "master")
 
     for name in filter(None, [base] if base else guesses()):
+        name = re.sub(r"^(?:refs/heads/|(?:refs/)?(?:remotes/)?origin/)", "", name)
         for ref in ("refs/remotes/origin/" + name, "refs/heads/" + name):
             status, oid = _git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
             if not status and oid.strip():
@@ -396,10 +460,11 @@ def base_ref(root, base=None):
 
 
 def _branch_refs(root):
-    """작업 이름(브랜치 이름의 /를 -로 바꾼 값) → 그 이름의 로컬·원격 추적 브랜치 참조."""
-    status, listing = _git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes")
+    """작업 이름(브랜치 이름의 /를 -로 바꾼 값) → 그 이름의 로컬·원격 추적 브랜치 (참조, 마지막 커밋 시각) 목록."""
+    status, listing = _git(root, "for-each-ref", "--format=%(committerdate:unix) %(refname)", "refs/heads", "refs/remotes")
     refs = {}
-    for ref in listing.splitlines() if not status else ():
+    for line in listing.splitlines() if not status else ():
+        when, ref = line.split(" ", 1)
         if ref.startswith("refs/heads/"):
             branch = ref[len("refs/heads/"):]
         else:
@@ -407,7 +472,7 @@ def _branch_refs(root):
             if len(parts) < 4 or parts[3] == "HEAD":
                 continue
             branch = parts[3]
-        refs.setdefault(branch.replace("/", "-"), []).append(ref)
+        refs.setdefault(branch.replace("/", "-"), []).append((ref, int(when or 0)))
     return refs
 
 
@@ -442,7 +507,7 @@ def _archive_with(plan, archive_file, header, moved_rows, newline, notes=()):
         if missing:
             # 계획표에 열이 늘었다. 보관 파일의 표를 넓혀 옮긴 행의 값이 빠지지 않게 한다.
             wide = [*archive_header, *missing]
-            existing = plan.parse_plan(text, allow_empty=True)
+            existing = plan.table_rows(archive_header, body)
             lines[start:end] = [*_table_head(wide, newline),
                                 *(_table_line(wide, row) + newline for row in [*existing, *moved_rows])]
         else:
@@ -453,8 +518,8 @@ def _archive_with(plan, archive_file, header, moved_rows, newline, notes=()):
     if notes:
         if lines and not lines[-1].endswith("\n"):
             lines[-1] += newline
-        if not any(line.strip() == "## " + ARCHIVE_NOTES for line in lines):
-            lines += [newline, "## " + ARCHIVE_NOTES + newline]
+        if not any(line.strip() == "## " + plan.ARCHIVE_NOTES for line in lines):
+            lines += [newline, "## " + plan.ARCHIVE_NOTES + newline]
         lines += [newline, *(line + newline for line in notes)]
     return "".join(lines)
 
@@ -465,7 +530,6 @@ def _archive_with(plan, archive_file, header, moved_rows, newline, notes=()):
 # 예전 계획표에서 쓰던 열 이름
 PLAN_ALIASES = {"선행": "의존", "선행 작업": "의존", "선행작업": "의존"}
 NOTE_COLUMN = "비고"
-ARCHIVE_NOTES = "예전 계획표의 본문"
 # 상태 칸이 이 말로 시작하고 뒤에 다른 낱말이 바로 이어지지 않을 때만 그 상태로 본다("완료 예정"은 사람이 정한다).
 _STATE_WORDS = (("완료", r"완료(?:됨|함)?"), ("폐기", r"폐기|취소"), ("진행", r"진행\s*중?|작업\s*중|착수"),
                 ("대기", r"대기\s*중?|미착수|예정"))
@@ -478,6 +542,7 @@ def _tidy_state(cell, states):
     value = cell.strip()
     if value in states:
         return value, ""
+    checked = value.startswith("✅")  # 요구사항 원장과 같은 완료 표시
     value = re.sub(r"^[^\w]+", "", value)
     for state, pattern in _STATE_WORDS:
         match = re.match(pattern, value)
@@ -488,7 +553,7 @@ def _tidy_state(cell, states):
             return None, ""
         rest = rest.lstrip("-–—:·,/ ").strip()
         return state, rest if re.search(r"\w", rest) else ""
-    return None, ""
+    return ("완료", value) if checked else (None, "")
 
 
 def _tidy_dependency(cell, plan):
@@ -503,71 +568,117 @@ def _tidy_dependency(cell, plan):
     return (", ".join(found) or "-"), "선행: " + value
 
 
+def _work_tables(lines, plan):
+    """예전 형식까지 포함한 작업 표의 (머리 줄, 끝 줄, 원래 열 이름) 목록과, 작업 표가 아닌 표의 같은 목록.
+
+    ID·작업·상태 열이 있고 작업 번호(W01) 행이 있는 표가 작업 표다. 그런 표가 없으면 열 이름만 맞는 첫 표를 쓴다.
+    """
+    fenced = plan.fenced_lines(lines)
+    tables, number = [], 0
+    while number < len(lines):
+        if number in fenced or not lines[number].strip().startswith("|"):
+            number += 1
+            continue
+        end = number
+        while end < len(lines) and lines[end].strip().startswith("|"):
+            end += 1
+        tables.append((number, end, plan.cells(lines[number])))
+        number = end
+
+    def numbered(table):
+        first, last, header = table
+        place = header.index("ID")
+        return any(plan.ID_RE.match(value) for line in lines[first + 2:last] for value in plan.cells(line)[place:place + 1])
+
+    named = [table for table in tables if {"ID", "작업", "상태"} <= set(table[2])]
+    works = [table for table in named if numbered(table)] or named[:1]
+    return works, [table for table in tables if table not in works]
+
+
+def _merged_header(headers):
+    """여러 표의 열을 한 표로 모은 순서. 첫 표의 순서를 지키고, 뒤 표에만 있는 열은 상태 열 앞에 넣는다."""
+    merged = list(headers[0])
+    for header in headers[1:]:
+        for name in header:
+            if name not in merged:
+                merged.insert(merged.index("상태"), name)
+    return merged
+
+
 def tidy_plan(root, apply=False):
     """예전 형식의 작업 계획표를 지금 형식으로 정리한다. apply가 아니면 바뀔 내용만 알린다.
 
-    열 이름을 규약에 맞추고(선행 → 의존), 없는 핵심 열을 더하고, 자유롭게 쓴 상태·의존 칸을 규약 값으로 바꾼다.
-    칸에 있던 설명은 비고 열로 옮긴다. 완료·폐기 행과 표 밖 본문은 보관 파일(plan-archive.md)로 옮긴다.
-    무슨 상태인지 알 수 없는 칸은 바꾸지 않고 manual에 넣어 사람이 정하게 한다. 다시 실행해도 결과가 같다.
+    단계별로 나뉜 작업 표를 한 표로 합치고, 열 이름을 규약에 맞추고(선행 → 의존), 없는 핵심 열을 더하고,
+    자유롭게 쓴 상태·의존 칸을 규약 값으로 바꾼다. 칸에 있던 설명은 비고 열로 옮긴다.
+    완료·폐기 행, 표 밖 본문, 작업 표가 아닌 표는 보관 파일(plan-archive.md)로 옮긴다.
+    무슨 상태인지 알 수 없는 칸과 두 번 나오는 번호는 바꾸지 않고 manual에 넣어 사람이 정하게 한다.
+    옛 폴더에 있던 계획표는 dev/로 옮긴다. 다시 실행해도 결과가 같다.
     """
     root = Path(root).resolve()
     plan_file = plan_path(root)
-    result = {"plan": None, "archive": None, "renamed": {}, "added-columns": [], "states": [], "dependencies": [],
-              "manual": [], "archived-rows": [], "moved-lines": 0, "errors": [], "changed": False, "applied": False}
+    result = {"plan": None, "archive": None, "tables": 0, "renamed": {}, "added-columns": [], "states": [],
+              "dependencies": [], "manual": [], "archived-rows": [], "moved-lines": 0, "moved-tables": [],
+              "errors": [], "changed": False, "applied": False}
     if not plan_file.is_file():
         result["note"] = "작업 계획표가 없습니다"
         return result
-    archive_file = plan_file.with_name(ARCHIVE)
-    result.update({"plan": plan_file.relative_to(root).as_posix(), "archive": archive_file.relative_to(root).as_posix()})
+    folder = root / home(root)
+    result.update({"plan": (folder / PLAN).relative_to(root).as_posix(),
+                   "archive": (folder / ARCHIVE).relative_to(root).as_posix()})
+    if folder != plan_file.parent:
+        result["moved-from"] = plan_file.relative_to(root).as_posix()
     plan = _plan_module()
     with open(plan_file, encoding="utf-8-sig", newline="") as stream:
         raw = stream.read()
     newline = "\r\n" if "\r\n" in raw else "\n"
     lines = raw.splitlines()
 
-    # 계획표 찾기: 예전 열 이름을 받아들이고 ID·작업·상태가 있는 첫 표
-    start = original = None
-    for number, line in enumerate(lines):
-        if not line.strip().startswith("|"):
-            continue
-        names_in_line = plan.cells(line)
-        if all(name in [PLAN_ALIASES.get(item, item) for item in names_in_line] for name in ("ID", "작업", "상태")):
-            start, original = number, names_in_line
-            break
-    if start is None:
+    tables, others = _work_tables(lines, plan)
+    if not tables:
         result["errors"].append("작업 계획표를 찾지 못했습니다. ID·작업·상태 열이 있는 표가 필요합니다")
         return result
-    header = [PLAN_ALIASES.get(name, name) for name in original]
-    if len(set(header)) != len(header):
-        result["errors"].append("이름을 맞추면 같은 열이 두 번 생깁니다. 한쪽 열을 먼저 정리해야 합니다: " + ", ".join(original))
-        return result
-    separator = plan.cells(lines[start + 1]) if start + 1 < len(lines) else []
-    if len(separator) != len(header) or not all(re.fullmatch(r":?-+:?", cell) for cell in separator):
-        result["errors"].append("표 헤더 다음 구분선이 없거나 잘못되었습니다")
-        return result
-    end = start + 2
-    while end < len(lines) and lines[end].strip().startswith("|"):
-        end += 1
-    rows = []
-    for number in range(start + 2, end):
-        values = plan.cells(lines[number])
-        if len(values) != len(original):
-            result["errors"].append(f"{values[0] if values else '?'}: 칸 수가 표 머리와 다릅니다({number + 1}번째 줄). "
-                                    "칸 안의 세로줄(|)은 \\|로 적어야 합니다")
+    result["tables"] = len(tables)
+    rows, headers = [], {}
+    for first, last, original in tables:
+        header = [PLAN_ALIASES.get(name, name) for name in original]
+        if len(set(header)) != len(header):
+            result["errors"].append("이름을 맞추면 같은 열이 두 번 생깁니다. 한쪽 열을 먼저 정리해야 합니다: " + ", ".join(original))
             continue
-        rows.append(dict(zip(header, values)))
+        separator = plan.cells(lines[first + 1]) if first + 1 < last else []
+        if len(separator) != len(header) or not all(re.fullmatch(r":?-+:?", cell) for cell in separator):
+            result["errors"].append(f"표 헤더 다음 구분선이 없거나 잘못되었습니다({first + 1}번째 줄)")
+            continue
+        for number in range(first + 2, last):
+            values = plan.cells(lines[number])
+            if len(values) != len(original):
+                result["errors"].append(f"{values[0] if values else '?'}: 칸 수가 표 머리와 다릅니다({number + 1}번째 줄). "
+                                        "칸 안의 세로줄(|)은 \\|로 적어야 합니다")
+                continue
+            rows.append({None: first, **dict(zip(header, values))})  # None: 이 행이 있던 표의 머리 줄
+        result["renamed"].update({old: new for old, new in zip(original, header) if old != new})
+        headers[first] = header
     if result["errors"]:
         return result
 
-    result["renamed"] = {old: new for old, new in zip(original, header) if old != new}
-    added = [name for name in plan.CORE if name not in header]
-    if added:
-        position = header.index("상태")
-        header[position:position] = added
-        for row in rows:
-            row.update({name: "-" for name in added})
-    notes_for = {}
+    added = []
+    for header in headers.values():
+        absent = [name for name in plan.CORE if name not in header]
+        header[header.index("상태"):header.index("상태")] = absent
+        added += [name for name in absent if name not in added]
+    seen = Counter(row["ID"] for row in rows)
+    twice = {identifier for identifier, count in seen.items() if count > 1}
+    for identifier in sorted(twice):
+        result["manual"].append({"id": identifier, "column": "ID", "value": identifier,
+                                 "reason": f"같은 번호의 행이 {seen[identifier]}개입니다. 어느 행을 남길지 정해야 합니다"})
+    noted = False
     for row in rows:
+        row.update({name: "-" for name in plan.CORE if name not in row})
+        notes = []
+        dependency, moved = _tidy_dependency(row["의존"], plan)
+        if dependency != row["의존"]:
+            result["dependencies"].append({"id": row["ID"], "from": row["의존"], "to": dependency})
+            row["의존"] = dependency
+            notes += [moved] if moved else []
         state, rest = _tidy_state(row["상태"], plan.STATES)
         if state is None:
             result["manual"].append({"id": row["ID"], "column": "상태", "value": row["상태"],
@@ -575,32 +686,39 @@ def tidy_plan(root, apply=False):
         elif state != row["상태"]:
             result["states"].append({"id": row["ID"], "from": row["상태"], "to": state})
             row["상태"] = state
-            if rest:
-                notes_for.setdefault(row["ID"], []).append(rest)
-        dependency, moved = _tidy_dependency(row["의존"], plan)
-        if dependency != row["의존"]:
-            result["dependencies"].append({"id": row["ID"], "from": row["의존"], "to": dependency})
-            row["의존"] = dependency
-            if moved:
-                notes_for.setdefault(row["ID"], []).insert(0, moved)
-    if notes_for and NOTE_COLUMN not in header:
-        header.append(NOTE_COLUMN)
-        added.append(NOTE_COLUMN)
-        for row in rows:
-            row[NOTE_COLUMN] = ""
-    for row in rows:
-        extra = notes_for.get(row["ID"])
-        if extra:
-            row[NOTE_COLUMN] = " / ".join(part for part in [row[NOTE_COLUMN], *extra] if part)
-    result["added-columns"] = added
+            notes += [rest] if rest else []
+        if notes:
+            noted = True
+            row[NOTE_COLUMN] = " / ".join(part for part in [row.get(NOTE_COLUMN, ""), *notes] if part)
 
-    finished = [row for row in rows if row["상태"] in ("완료", "폐기")]
+    # 번호가 겹친 행은 끝난 것이라도 계획표에 남겨 사람이 나란히 보고 정하게 한다.
+    finished = [row for row in rows if row["상태"] in ("완료", "폐기") and row["ID"] not in twice]
+    open_rows = [row for row in rows if row not in finished]
+    result["manual"] += [{"id": row["ID"], "column": "ID", "value": row["ID"],
+                          "reason": "작업 번호는 W와 두 자리 이상 숫자입니다"}
+                         for row in open_rows if not plan.ID_RE.match(row["ID"])]
     result["archived-rows"] = [row["ID"] for row in finished]
 
+    def columns(chosen):
+        """그 행들이 있던 표의 열. 끝난 표에만 있던 열은 계획표에 남기지 않는다."""
+        used = {row[None] for row in chosen}
+        header = _merged_header([names for first, names in headers.items() if first in used] or list(headers.values())[:1])
+        return header if NOTE_COLUMN in header or not any(row.get(NOTE_COLUMN) for row in chosen) else [*header, NOTE_COLUMN]
+
+    if noted and not any(NOTE_COLUMN in header for header in headers.values()):
+        added.append(NOTE_COLUMN)
+    result["added-columns"] = added
+
     # 표 밖 본문: 맨 위 제목과 '의존 근거' 절만 계획표에 남긴다(plan.py의 layout_warnings와 같은 기준).
+    start = tables[0][0]
+    inside = {number: first for first, last, _ in tables for number in range(first, last)}
+    other_heads = {first: (last, header) for first, last, header in others}
     before, after, moved_text, in_notes, target = [], [], [], False, None
     for number, line in enumerate(lines):
-        if start <= number < end:
+        if number in inside:
+            if inside[number] == number and target is moved_text and len(tables) > 1:
+                # 옮기는 본문 가운데 있던 표의 자리에는 어떤 작업이 있었는지만 남긴다.
+                moved_text += ["(작업 표: " + ", ".join(row["ID"] for row in rows if row[None] == number) + ")", ""]
             target = None
             continue
         stripped = line.strip()
@@ -617,6 +735,9 @@ def tidy_plan(root, apply=False):
         target.append(line)
         if not keep:
             result["moved-lines"] += 1
+            if number in other_heads:
+                last, header = other_heads[number]
+                result["moved-tables"].append({"line": number + 1, "columns": header, "rows": max(0, last - number - 2)})
 
     def trimmed(block):
         block = list(block)
@@ -627,18 +748,39 @@ def tidy_plan(root, apply=False):
         return [line for index, line in enumerate(block) if line or block[index - 1]]
 
     result["changed"] = bool(result["renamed"] or added or result["states"] or result["dependencies"]
-                             or finished or result["moved-lines"])
-    if not result["changed"] or not apply:
-        return result
+                             or finished or result["moved-lines"] or len(tables) > 1)
 
-    open_rows = [row for row in rows if row not in finished]
+    def hidden():
+        """보관 파일이 git에서 무시되는 자리에 생기면 옮긴 행이 커밋에서 빠진다. 그런 자리면 오류로 알린다."""
+        rule = _ignore_rule(root, result["archive"]) if finished or result["moved-lines"] else None
+        if rule:
+            result["errors"].append(f"보관 파일({result['archive']})이 git에서 무시되어 정리할 수 없습니다. 규칙: {rule}")
+        return rule
+
+    # dev/는 아래에서 공유 규칙을 갖춘 뒤에 본다.
+    if not result["changed"] or folder.name == LEGACY and hidden() or not apply:
+        return result
+    settled = _settle_home(root)
+    if settled:
+        result["setup"] = settled
+    if folder.name == NAME and hidden():
+        return result
+    plan_file, archive_file = folder / PLAN, folder / ARCHIVE
+
+    def lined(chosen):
+        header = columns(chosen)
+        for row in chosen:
+            row.update({name: "" if name == NOTE_COLUMN else "-" for name in header if name not in row})
+        return header
+
+    header = lined(open_rows)
     table = [text.rstrip("\r\n") for text in _table_head(header, "\n")] + [_table_line(header, row) for row in open_rows]
     parts = [block for block in (trimmed(before), table, trimmed(after)) if block]
     body = []
     for block in parts:
         body += ([""] if body else []) + block
     if finished or moved_text:
-        updated_archive = _archive_with(plan, archive_file, header, finished, newline, trimmed(moved_text))
+        updated_archive = _archive_with(plan, archive_file, lined(finished), finished, newline, trimmed(moved_text))
         with open(archive_file, "w", encoding="utf-8", newline="") as stream:
             stream.write(updated_archive)
     with open(plan_file, "w", encoding="utf-8", newline="") as stream:
@@ -650,63 +792,83 @@ def tidy_plan(root, apply=False):
 def archive_plan_rows(root, oid, apply=False):
     """기준 브랜치에서 이미 완료·폐기인 계획표 행을 보관 파일(plan-archive.md)로 옮긴다.
 
-    (옮길 행 ID 목록, 실제로 옮긴 ID 목록, 옮기지 않은 이유 또는 None)을 돌려준다.
+    fold의 결과에 들어갈 plan-rows(옮길 행), archived-rows(옮긴 행), plan-skipped(옮기지 않은 이유),
+    setup(dev/를 갖추며 바꾼 파일)을 돌려준다. 뒤의 둘은 있을 때만 넣는다.
     이 브랜치에서만 완료로 바꾼 행은 옮기지 않는다. 아직 기준 브랜치에 들어가지 않은 작업일 수 있다.
     """
     root = Path(root)
+    result = {"plan-rows": [], "archived-rows": []}
     plan_file = plan_path(root)
     if not plan_file.is_file():
-        return [], [], None
-    archive_file = plan_file.with_name(ARCHIVE)
-    relative = plan_file.relative_to(root).as_posix()
+        return result
     plan = _plan_module()
     text = plan_file.read_text(encoding="utf-8-sig")
     try:
-        start, header, body = plan.plan_table(text)
+        tables = plan.plan_tables(text)
         rows = plan.parse_plan(text, allow_empty=True)
-        base_text = None
-        for name in (NAME, LEGACY):
-            status, shown = _git(root, "show", f"{oid}:{name}/{PLAN}")
-            if not status:
-                base_text = shown
-                break
-        if base_text is None:
-            return [], [], None
+    except ValueError as error:
+        return {**result, "plan-skipped": f"계획표를 읽지 못해 행을 옮기지 않았습니다: {error}"}
+    if not any(row["상태"] in ("완료", "폐기") for row in rows):
+        return result
+    shown = (_git(root, "show", f"{oid}:{name}/{PLAN}") for name in (NAME, LEGACY))
+    base_text = next((answer for status, answer in shown if not status), None)
+    if base_text is None:
+        return result
+    try:
         base_states = {row["ID"]: row["상태"] for row in plan.parse_plan(base_text, allow_empty=True)}
     except ValueError as error:
-        return [], [], f"계획표를 읽지 못해 행을 옮기지 않았습니다: {error}"
-    movable = [index for index, row in enumerate(rows)
+        return {**result, "plan-skipped": f"기준 브랜치의 계획표를 읽지 못해 행을 옮기지 않았습니다: {error}"}
+    places = [(first + 2 + index, header) for first, header, body in tables for index in range(len(body))]
+    movable = [(row, *place) for row, place in zip(rows, places)
                if row["상태"] in ("완료", "폐기") and base_states.get(row["ID"]) == row["상태"]]
-    ids = [rows[index]["ID"] for index in movable]
     if not movable:
-        return [], [], None
-    status, dirty = _git(root, "status", "--porcelain=v1", "-z", "--", relative,
-                         archive_file.relative_to(root).as_posix())
+        return result
+    result["plan-rows"] = [row["ID"] for row, _, _ in movable]
+
+    def hidden(folder):
+        """보관 파일이 git에서 무시되는 자리면 옮긴 행이 커밋에서 빠진다. 옮기지 않을 이유를 돌려준다."""
+        relative = (folder / ARCHIVE).relative_to(root).as_posix()
+        rule = _ignore_rule(root, relative)
+        return {"plan-skipped": f"보관 파일({relative})이 git에서 무시되어 행을 옮기지 않았습니다. 규칙: {rule}"} if rule else {}
+
+    status, dirty = _git(root, "status", "--porcelain=v1", "-z", "--", plan_file.relative_to(root).as_posix(),
+                         plan_file.with_name(ARCHIVE).relative_to(root).as_posix())
     if status or dirty.strip("\0"):
-        return ids, [], "계획표에 커밋하지 않은 변경이 있어 행을 옮기지 않았습니다"
-    if not apply:
-        return ids, [], None
+        return {**result, "plan-skipped": "계획표에 커밋하지 않은 변경이 있어 행을 옮기지 않았습니다"}
+    folder = root / home(root)
+    # dev/는 아래에서 공유 규칙을 갖춘 뒤에 본다.
+    blocked = hidden(folder) if folder.name == LEGACY else {}
+    if blocked or not apply:
+        return {**result, **blocked}
+    settled = _settle_home(root)
+    if settled:
+        result["setup"] = settled
+    blocked = hidden(folder)
+    if blocked:
+        return {**result, **blocked}
+    plan_file, archive_file = folder / PLAN, folder / ARCHIVE
 
     with open(plan_file, encoding="utf-8-sig", newline="") as stream:
         lines = stream.read().splitlines(keepends=True)
     newline = "\r\n" if lines and lines[0].endswith("\r\n") else "\n"
-    moved_lines = {start + 2 + index for index in movable}
+    moved_lines = {number for _, number, _ in movable}
     kept = [line for number, line in enumerate(lines) if number not in moved_lines]
-    moved_rows = [rows[index] for index in movable]
-
-    updated_archive = _archive_with(plan, archive_file, header, moved_rows, newline)
+    header = _merged_header([names for _, _, names in movable])
+    updated_archive = _archive_with(plan, archive_file, header, [row for row, _, _ in movable], newline)
     with open(archive_file, "w", encoding="utf-8", newline="") as stream:
         stream.write(updated_archive)
     with open(plan_file, "w", encoding="utf-8", newline="") as stream:
         stream.write("".join(kept))
-    return ids, ids, None
+    return {**result, "archived-rows": result["plan-rows"]}
 
 
-def fold(root, base=None, apply=False, measure=True):
+def fold(root, base=None, apply=False, measure=True, works=()):
     """끝난 작업 폴더를 찾고, apply면 done/{작업}.md로 접은 뒤 폴더를 지운다. 계획표의 완료·폐기 행도 보관 파일로 옮긴다.
 
     접는 대상은 기준 브랜치에 이미 들어간 작업 폴더다. 지금 브랜치의 작업, 같은 이름의 브랜치에 머지되지 않은 커밋이 남은 작업,
     커밋하지 않은 기록 변경이 있는 작업, 이 브랜치의 기록이 기준 브랜치와 다른 작업은 건너뛰고 이유를 알린다.
+    작업 기록 파일이 하나도 없는 폴더와, 최근까지 쓴 브랜치가 남아 있는데 끝났다는 기록이 없는 작업도 건너뛴다.
+    works에 폴더 이름을 적으면 그 폴더만 접는다. 앞 줄의 두 가지는 이름을 적으면 접는다.
     접을 때 그 폴더에 있던 로컬 파일(보고·diff·캡처)도 함께 지운다. 커밋은 하지 않는다.
     measure가 False면 로컬 파일 수와 크기를 세지 않는다(커밋할 때 대상 수만 알릴 때 쓴다).
     """
@@ -714,12 +876,14 @@ def fold(root, base=None, apply=False, measure=True):
     name, oid = base_ref(root, base)
     result = {"base": name, "candidates": [], "skipped": [], "folded": [], "plan-rows": [], "archived-rows": []}
     if oid is None:
+        result["note"] = f"기준 브랜치를 찾지 못했습니다{': ' + base if base else ''}"
         return result
-    # 계획표의 끝난 행. 작업 폴더가 하나도 없어도 옮길 수 있다.
-    result["plan-rows"], result["archived-rows"], reason = archive_plan_rows(root, oid, apply)
-    if reason:
-        result["plan-skipped"] = reason
+    # 계획표의 끝난 행. 작업 폴더가 하나도 없어도 옮길 수 있다. 접을 폴더를 골라 적었으면 계획표는 건드리지 않는다.
+    if not works:
+        result.update(archive_plan_rows(root, oid, apply))
     folders = work_dirs(root)
+    known = {folder.name for folder in folders}
+    result["skipped"] += [{"work": work, "folder": None, "reason": "그런 작업 폴더가 없습니다"} for work in works if work not in known]
     if not folders:
         return result
     status, head = _git(root, "symbolic-ref", "--quiet", "HEAD")
@@ -744,11 +908,17 @@ def fold(root, base=None, apply=False, measure=True):
     status, listing = _git(root, "diff", "--name-only", "--no-renames", "-z", "HEAD", oid, "--", *record_names)
     differing = by_work(listing) if not status else None
     refs = _branch_refs(root)
-    done_dir = root / home(root) / DONE
+    status, listing = _git(root, "for-each-ref", "--no-merged", oid, "--format=%(refname)", "refs/heads", "refs/remotes")
+    unmerged = set(listing.splitlines()) if not status else {ref for found in refs.values() for ref, _ in found}
+    recent = time.time() - RECENT_DAYS * 86400
+    done_dir, taken = root / home(root) / DONE, set()
     for folder in folders:
         slug, relative = folder.name, folder.relative_to(root).as_posix()
-        if slug == current or slug in UNSHARED_WORKS or relative not in tracked:
+        if slug == current or slug in UNSHARED_WORKS or relative not in tracked or works and slug not in works:
             continue
+        # 폴더 바로 아래의 커밋된 기록 파일. 이름의 대소문자가 다른 것도 같은 기록으로 읽는다.
+        record_files = {path.rsplit("/", 1)[1].lower(): path for path in sorted(tracked[relative])
+                        if path.count("/") == 2 and path.rsplit("/", 1)[1].lower() in SHARED}
 
         def skip(reason):
             result["skipped"].append({"work": slug, "folder": relative, "reason": reason})
@@ -756,7 +926,7 @@ def fold(root, base=None, apply=False, measure=True):
         if folder.is_symlink() or (folder / ".git").exists():
             skip("git 워크트리나 링크가 들어 있어 지우지 않습니다")
             continue
-        if any(_git(root, "merge-base", "--is-ancestor", ref, oid)[0] == 1 for ref in refs.get(slug, [])):
+        if any(ref in unmerged for ref, _ in refs.get(slug, [])):
             skip("같은 이름의 브랜치에 아직 머지되지 않은 커밋이 있습니다")
             continue
         if dirty is None or relative in dirty:
@@ -766,29 +936,46 @@ def fold(root, base=None, apply=False, measure=True):
             skip("이 브랜치의 기록이 기준 브랜치와 다릅니다. 기준 브랜치를 먼저 합치세요")
             continue
         done = done_dir / (slug + ".md")
-        if done.exists():
-            skip("이미 접힌 기록(done/)이 있습니다")
+        if done.exists() or slug in taken:
+            skip("이미 접힌 기록(done/)이 있습니다" if done.exists() else "같은 이름의 작업 폴더가 하나 더 있습니다. 하나씩 접으세요")
             continue
+        if not works and not record_files:
+            skip("작업 기록(" + "·".join(SHARED) + ")이 없는 폴더입니다. 지워도 되는지 확인하고 이름을 적어 접으세요")
+            continue
+        if not works and any(when > recent for _, when in refs.get(slug, [])):
+            state = root / record_files["state.md"] if "state.md" in record_files else None
+            status = state_header(state.read_text(encoding="utf-8-sig", errors="replace"), ("status",)).get("status") if state else None
+            if status not in ("completed", "cancelled"):
+                skip(f"최근 {RECENT_DAYS}일 안에 커밋한 브랜치가 남아 있고 끝났다는 기록이 없습니다. 끝난 작업이면 이름을 적어 접으세요")
+                continue
+        taken.add(slug)
         candidate = {"work": slug, "folder": relative, "done": done.relative_to(root).as_posix(),
-                     "tracked": len(tracked[relative])}
+                     "tracked": len(tracked[relative]), "records": sorted(record_files)}
         if measure:
             local = [path for path in folder.rglob("*")
                      if path.is_file() and path.relative_to(root).as_posix() not in tracked[relative]]
             candidate.update({"local-files": len(local), "local-bytes": sum(path.stat().st_size for path in local)})
         result["candidates"].append(candidate)
-    if not apply:
+    answered = {item["work"] for item in [*result["candidates"], *result["skipped"]]}
+    result["skipped"] += [{"work": work, "folder": None, "reason": "지금 브랜치의 작업이거나 기준 브랜치에 아직 없는 폴더입니다"}
+                          for work in works if work not in answered]
+    if not apply or not result["candidates"]:
         return result
+    settled = {*result.get("setup", []), *_settle_home(root)}
+    if settled:
+        result["setup"] = sorted(settled)
     for candidate in result["candidates"]:
         folder = root / candidate["folder"]
+        files = {path[len(candidate["folder"]) + 1:] for path in tracked[candidate["folder"]]}
+        kept = {name.lower(): name for name in sorted(files) if name.lower() in SHARED}
 
         def read(name):
-            path = folder / name
+            path = folder / kept.get(name, name)
             return path.read_text(encoding="utf-8-sig", errors="replace") if path.is_file() else ""
 
-        text = done_text(candidate["work"], read("state.md"), read("handoff.md"), read("decisions.md"))
+        text = done_text(candidate["work"], read("state.md"), read("handoff.md"), read("decisions.md"),
+                         candidate["folder"], files - set(kept.values()))
         done = root / candidate["done"]
-        if done.parent.parent.name == NAME:
-            ensure_home(root)
         done.parent.mkdir(parents=True, exist_ok=True)
         with open(done, "w", encoding="utf-8", newline="\n") as stream:
             stream.write(text)
@@ -815,6 +1002,7 @@ def staged_plan_errors(root, staged):
 
     staged는 커밋에 담긴 경로다. 계획표나 보관 파일이 거기 없으면 읽지 않는다.
     직전 커밋의 계획표를 읽을 수 없었다면 남은 오류를 이번 커밋이 만든 것으로 보지 않는다.
+    옛 폴더의 계획표를 dev/로 옮기는 커밋이면 옛 자리의 내용과 견준다.
     """
     root, staged = Path(root), set(staged)
 
@@ -831,8 +1019,10 @@ def staged_plan_errors(root, staged):
         if after_plan is None:
             continue  # 계획표를 지우는 커밋
         _, after = _plan_errors(after_plan, shown("", archive_file))
-        before_plan = shown("HEAD", plan_file)
-        readable, before = (True, []) if before_plan is None else _plan_errors(before_plan, shown("HEAD", archive_file))
+        before_plan, before_archive = shown("HEAD", plan_file), shown("HEAD", archive_file)
+        if before_plan is None and name == NAME:
+            before_plan, before_archive = shown("HEAD", f"{LEGACY}/{PLAN}"), shown("HEAD", f"{LEGACY}/{ARCHIVE}")
+        readable, before = (True, []) if before_plan is None else _plan_errors(before_plan, before_archive)
         for message in after:
             (created if readable and message not in before else existing).append(message)
     return created, existing
@@ -1290,6 +1480,8 @@ def main():
     for name in ("fold", "closing", "overview"):
         commands.choices[name].add_argument("--base", help="기준 브랜치 (기본: 지금 작업 기록의 base, 프로젝트 설정, 원격 기본 브랜치, develop, main, master 순)")
     commands.choices["fold"].add_argument("--apply", action="store_true", help="실제로 접고 폴더를 지운다")
+    commands.choices["fold"].add_argument("--work", action="append", default=[],
+                                          help="이 이름의 작업 폴더만 접는다. 여러 번 쓸 수 있다. 작업 기록이 없는 폴더는 이름을 적어야 접는다")
     commands.choices["tidy-plan"].add_argument("--apply", action="store_true", help="계획표와 보관 파일을 실제로 고친다")
     commands.choices["overview"].add_argument("--path", action="append", default=[],
                                               help="앞으로 고칠 파일이나 폴더(프로젝트 상대경로). 여러 번 쓸 수 있다")
@@ -1299,7 +1491,7 @@ def main():
     try:
         root = args.project_root.resolve(strict=True)
         if args.command == "fold":
-            result = fold(root, args.base, args.apply)
+            result = fold(root, args.base, args.apply, works=args.work)
         elif args.command == "closing":
             result = closing(root, args.base)
         elif args.command == "tidy-plan":

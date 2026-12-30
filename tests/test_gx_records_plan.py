@@ -149,6 +149,52 @@ class LedgerColumnsTests(unittest.TestCase):
         self.assertNotIn("ledger-check", result)
 
 
+SPLIT = STANDARD + """
+## 2단계
+
+| ID | 작업 | 도메인 | 요구사항 | 의존 | 작업 위치 | 상태 | 비고 |
+|----|------|--------|----------|------|-----------|------|------|
+| W03 | 마감 | 정산 | FR-3 | W02 | - | 대기 | |
+"""
+
+
+class SplitPlanTests(unittest.TestCase):
+    """단계마다 표를 나눠 쓴 계획표."""
+
+    def test_rows_of_every_work_table_are_read(self):
+        self.assertEqual([row["ID"] for row in rows_of(SPLIT)], ["W01", "W02", "W03"])
+
+    def test_next_id_does_not_repeat_a_number_used_in_a_later_table(self):
+        self.assertEqual(plan.next_id(rows_of(SPLIT)), "W04")
+
+    def test_split_tables_are_told_as_a_warning(self):
+        self.assertTrue(any("2개로 나뉘어" in warning for warning in plan.layout_warnings(SPLIT)))
+
+    def test_work_table_with_other_column_names_is_told_not_skipped_quietly(self):
+        text = SPLIT.replace("| W03 | 마감 |", "| W03 | 마감 |").replace(
+            "| ID | 작업 | 도메인 | 요구사항 | 의존 | 작업 위치 | 상태 | 비고 |",
+            "| ID | 작업 | 도메인 | 요구사항 | 막힌 이유 | 작업 위치 | 상태 | 비고 |")
+        self.assertEqual([row["ID"] for row in rows_of(text)], ["W01", "W02"])
+        self.assertTrue(any("의존 열이 없어 읽지 않았습니다" in warning for warning in plan.layout_warnings(text)))
+
+    def test_tables_inside_the_archived_body_are_not_rows(self):
+        archive = STANDARD.replace("| 진행 |", "| 완료 |").replace("| 대기 |", "| 폐기 |") + (
+            "\n## 예전 계획표의 본문\n\n" + SPLIT.split("## 2단계\n\n")[1].replace("| 대기 | |", "| 대기 | | 넘치는 칸 |"))
+        self.assertEqual([row["ID"] for row in rows_of(archive)], ["W01", "W02"])
+
+    def test_example_table_in_a_code_block_is_not_read(self):
+        example = "\n```\n" + SPLIT.split("## 2단계\n\n")[1].replace("| W03 |", "| W99 |") + "```\n"
+        self.assertEqual([row["ID"] for row in rows_of(example + STANDARD + example)], ["W01", "W02"])
+        # 닫지 않은 코드 블록 때문에 뒤의 작업이 숨으면 안 된다.
+        self.assertEqual([row["ID"] for row in rows_of("```\n" + SPLIT)], ["W01", "W02", "W03"])
+
+    def test_ledger_check_is_skipped_when_one_table_lacks_the_columns(self):
+        text = STANDARD + "\n## 2단계\n\n| ID | 작업 | 의존 | 작업 위치 | 상태 |\n|---|---|---|---|---|\n| W03 | 마감 | - | - | 대기 |\n"
+        result = plan.analyze(rows_of(text), [])
+        self.assertIn("건너뜀", result["ledger-check"])
+        self.assertEqual(result["ready"], ["W03"])
+
+
 class LayoutTests(unittest.TestCase):
     def test_a_plan_with_only_the_table_and_dependency_notes_has_no_warnings(self):
         text = STANDARD + "\n## 의존 근거\n- W02 → W01: 분류가 이력을 쓴다\n"

@@ -1,10 +1,11 @@
 """커밋 준비가 마무리에서 빠진 기록을 알려 주고, 이번 커밋이 만든 작업 계획표 오류에서 멈추는지."""
+import json
 import time
 import unittest
 
 from test_gx_aux_delivery import INDEX
 from test_gx_records_overview import REMOTE, build, commit, point
-from test_gx_records_scripts import RecordsFixture
+from test_gx_records_scripts import MARK, RecordsFixture
 
 PASSED = ("pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\nrun-id: run-1\ngoal: 한도 추가\n"
           "stop-at: verify\nbranch: feat/a\nwork-id: W07\n")
@@ -159,6 +160,99 @@ class PlanFormatTests(RecordsFixture):
         self.write(self.root, ".dev/plan.md", PLAN + "| W08 | 같은 번호를 또 씀 | - | - | 대기 |\n")
         proc = self.refused()
         self.assertIn("ID 중복: W08", proc.stderr + proc.stdout)
+
+
+class UpgradeTests(RecordsFixture):
+    """4.x로 .dev/에 기록을 쌓은 프로젝트가 5.0으로 올린 뒤의 커밋. .gitignore에는 예전 버전이 넣은 .dev가 있다."""
+
+    def setUp(self):
+        super().setUp()
+        self.write(self.root, ".gitignore", ".dev\n")
+
+    def old_plan(self, text):
+        self.write(self.root, ".dev/plan.md", text)
+        self.git(self.root, "add", "-f", ".dev/plan.md")
+        self.commit("4.x에서 쌓은 계획표")
+
+    def paths(self, result):
+        return {row["path"]: row["status"] for row in result["files"]}
+
+    def test_first_commit_moves_an_old_plan_without_blaming_this_commit(self):
+        self.old_plan(PLAN.replace("| 의존 |", "| 선행 |"))
+        self.write(self.root, "dev/feat-a/state.md", "pipeline: gx-tdd\nstatus: in_progress\nbranch: feat/a\n")
+        result = self.index("prepare")
+        self.assertEqual((self.paths(result)[".dev/plan.md"], self.paths(result)["dev/plan.md"]), ("D", "A"))
+        self.assertEqual(len(result["planWarnings"]), 1)
+        self.assertIn("의존", result["planWarnings"][0])
+
+    def test_plan_made_again_in_the_old_folder_is_told(self):
+        # 아직 4.x를 쓰는 팀원은 dev/plan.md를 보지 못하고 옛 자리에 계획표를 새로 만든다.
+        self.write(self.root, "dev/README.md", MARK)
+        self.write(self.root, "dev/plan.md", PLAN)
+        self.commit("계획표를 옮긴 저장소")
+        self.write(self.root, "app.txt", "changed\n")
+        self.assertNotIn("planWarnings", self.index("prepare"))
+        self.old_plan(HEAD + "| W09 | 4.x에서 적은 작업 | - | - | 대기 |\n")
+        self.write(self.root, "app.txt", "changed again\n")
+        result = self.index("prepare")
+        self.assertEqual(len(result["planWarnings"]), 1)
+        self.assertIn(".dev/plan.md", result["planWarnings"][0])
+        report = json.loads(self.run_script(".claude/skills/gx-context/scripts/plan.py", "--project-root", str(self.root)).stdout)
+        self.assertIn(result["planWarnings"][0], report["warnings"])
+
+    def test_an_error_added_while_the_plan_moves_is_still_stopped(self):
+        self.old_plan(PLAN)
+        self.write(self.root, "dev/feat-a/state.md", "pipeline: gx-tdd\nstatus: in_progress\nbranch: feat/a\n")
+        self.write(self.root, ".dev/plan.md", PLAN + "| W09 | 없는 작업에 의존 | W77 | - | 대기 |\n")
+        proc = self.helper(INDEX, {"action": "prepare", "cwd": str(self.root)}, success=False)
+        self.assertIn("W77", proc.stderr + proc.stdout)
+
+    def test_archive_made_by_folding_or_tidying_is_committed_next_to_the_plan(self):
+        finished = PLAN.replace("| 진행 |", "| 완료 |")
+        for command, text in (("fold", finished), ("tidy-plan", finished.replace("| 의존 |", "| 선행 |"))):
+            with self.subTest(command=command):
+                self.old_plan(text)
+                self.git(self.root, "branch", "-f", "develop")
+                applied = self.run_script("scripts/gx_records.py", command, "--project-root", str(self.root), "--apply")
+                self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
+                files = self.paths(self.index("prepare"))
+                self.assertEqual((files["dev/plan.md"], files["dev/plan-archive.md"], files[".dev/plan.md"]), ("A", "A", "D"))
+                self.git(self.root, "reset", "-q", "--hard")
+                self.git(self.root, "clean", "-qfdx", "dev", ".dev")
+
+    def test_folding_removes_run_leftovers_that_were_committed_before(self):
+        # 4.x에서 커밋된 로그·증거·diff 사본. 새로 담지는 않지만, 지운 것은 커밋해야 저장소에서 사라진다.
+        leftovers = [".dev/feat-old/evidence/run.log", ".dev/feat-old/reports/t1-diff.txt"]
+        for path in (".dev/feat-old/state.md", *leftovers, ".dev/feat-now/evidence/run.log"):
+            self.write(self.root, path, PASSED.replace("feat/a", "feat/old") if path.endswith("state.md") else "x\n")
+        self.git(self.root, "add", "-f", ".dev")
+        self.commit("4.x에서 커밋한 부산물")
+        self.git(self.root, "branch", "-f", "develop")
+        applied = self.run_script("scripts/gx_records.py", "fold", "--project-root", str(self.root), "--apply",
+                                  "--work", "feat-old")
+        self.assertEqual(applied.returncode, 0, applied.stdout + applied.stderr)
+        self.write(self.root, ".dev/feat-now/evidence/run.log", "고친 로그\n")
+        shown = {row["path"]: row["included"] for row in self.index("preview")["files"]}
+        result = self.index("prepare")
+        files = self.paths(result)
+        for path in leftovers:
+            self.assertEqual((files.get(path), shown.get(path)), ("D", True), path)
+        self.assertEqual((files.get(".dev/feat-now/evidence/run.log"), shown[".dev/feat-now/evidence/run.log"]), (None, False))
+        # 사용자가 빼라고 적은 경로는 삭제도 담지 않는다.
+        self.index("restore", snapshot=result["snapshot"])
+        self.assertNotIn(leftovers[0], self.paths(self.index("prepare", excludes=[leftovers[0]])))
+
+    def test_new_record_of_a_legacy_work_that_git_ignores_is_told(self):
+        self.write(self.root, ".dev/feat-a/state.md", PASSED)
+        self.git(self.root, "add", "-f", ".dev/feat-a/state.md")
+        self.commit("4.x에서 시작한 작업")
+        self.write(self.root, ".dev/feat-a/handoff.md", HANDOFF)
+        self.write(self.root, "app.txt", "changed\n")
+        self.assertEqual(self.index("prepare")["recordsHidden"], [".dev/feat-a/handoff.md"])
+        self.git(self.root, "add", "-f", ".dev/feat-a/handoff.md")
+        result = self.index("prepare")
+        self.assertNotIn("recordsHidden", result)
+        self.assertIn(".dev/feat-a/handoff.md", self.paths(result))
 
 
 if __name__ == "__main__":

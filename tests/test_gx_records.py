@@ -265,6 +265,14 @@ class SetupTests(RecordsCase):
         self.assertFalse((self.root / ".dev/plan.md").exists())
         self.assertEqual((self.root / "dev/plan.md").read_text(encoding="utf-8"), plan)
 
+    def test_setup_moves_the_legacy_archive_too_even_after_the_plan_moved(self):
+        head = "| ID | 작업 | 의존 | 작업 위치 | 상태 |\n|---|---|---|---|---|\n"
+        self.write("dev/plan.md", head + "| W02 | 둘째 작업 | W01 | - | 대기 |\n")
+        self.write(".dev/plan-archive.md", head + "| W01 | 첫 작업 | - | - | 완료 |\n")
+        self.assertIn("dev/plan-archive.md", records.setup(self.root))
+        self.assertFalse((self.root / ".dev/plan-archive.md").exists())
+        self.assertIn("첫 작업", (self.root / "dev/plan-archive.md").read_text(encoding="utf-8"))
+
     def test_setup_does_nothing_for_a_project_folder_named_dev(self):
         self.write("dev/docker/compose.yml", "services: {}\n")
         self.assertEqual(records.setup(self.root), [])

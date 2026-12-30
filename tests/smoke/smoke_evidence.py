@@ -33,6 +33,18 @@ def json_events(raw):
             yield event
 
 
+def tool_runs(log, action):
+    """세션에서 실제로 실행한 gx_records.py <action> 명령의 인자. 모델이 읽은 안내 문서에 적힌 명령 예시는 세지 않는다."""
+    runs = []
+    for event in json_events(Path(log).read_text(encoding="utf-8", errors="replace")):
+        content = (event.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else ():
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                command = str((block.get("input") or {}).get("command", ""))
+                runs += re.findall(r"gx_records\.py[\"']?\s+" + action + r"([^;&|\n]*)", command)
+    return runs
+
+
 def norm(value):
     return str(value).replace("\\", "/").lower().rstrip("/")
 

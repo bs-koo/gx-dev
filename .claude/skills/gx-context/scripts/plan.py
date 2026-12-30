@@ -23,6 +23,8 @@ CORE = ("ID", "작업", "의존", "작업 위치", "상태")
 # 요구사항 원장과 대조할 때 필요한 열. 없으면 원장 대조만 건너뛴다.
 LEDGER_COLUMNS = ("도메인", "요구사항")
 ARCHIVE_NAME = "plan-archive.md"
+# 보관 파일에서 옛 계획표의 본문이 시작하는 제목. 그 아래의 표는 작업 행으로 읽지 않는다.
+ARCHIVE_NOTES = "예전 계획표의 본문"
 # 표 밖 본문과 긴 칸을 알리는 기준. 경과 설명은 작업 기록(state.md·handoff.md)에 쓴다.
 NOTES_HEADING = "의존 근거"
 LONG_CELL = 200
@@ -72,43 +74,85 @@ def parse_table(text, header, allow_empty=False):
     return rows
 
 
-def plan_table(text):
-    """작업 계획표의 (머리 줄 번호, 열 이름, 행 줄들). 핵심 열이 모두 있는 첫 표가 계획표다."""
+def fenced_lines(lines):
+    """코드 블록 안의 줄 번호. 거기 있는 표는 예시다. 닫히지 않은 블록은 세지 않는다(그 뒤의 작업이 통째로 숨지 않게)."""
+    inside, start = set(), None
+    for number, line in enumerate(lines):
+        if line.strip().startswith(("```", "~~~")):
+            if start is None:
+                start = number
+            else:
+                inside.update(range(start, number + 1))
+                start = None
+    return inside
+
+
+def _scan_plan(text):
+    """작업 계획표의 표 목록과, 작업 행이 있는데 핵심 열이 빠져 읽지 못한 표의 (머리 줄 번호, 없는 열) 목록."""
     lines = text.splitlines()
-    closest = None
-    for start, line in enumerate(lines):
-        if not line.strip().startswith("|"):
+    fenced = fenced_lines(lines)
+    tables, unread, start = [], [], 0
+    while start < len(lines):
+        line = lines[start].strip()
+        if line.startswith("#") and line.lstrip("#").strip() == ARCHIVE_NOTES:
+            break
+        if start in fenced or not line.startswith("|"):
+            start += 1
             continue
         header = cells(line)
+        end = start + 1
+        while end < len(lines) and lines[end].strip().startswith("|"):
+            end += 1
         missing = [name for name in CORE if name not in header]
         if missing:
             # ID와 상태가 있는데 일부 열만 다른 표는 열 이름을 바꿔 쓴 계획표일 가능성이 크다. 무엇이 없는지 알린다.
-            if closest is None and "ID" in header and "상태" in header:
-                closest = missing
+            if "ID" in header and "상태" in header:
+                unread.append((start, missing, any(ID_RE.match(value) for row in lines[start + 2:end]
+                                                   for value in cells(row)[header.index("ID"):][:1])))
+            start += 1
             continue
         if len(set(header)) != len(header):
             raise ValueError("작업 계획표에 같은 이름의 열이 두 번 있습니다")
         separator = cells(lines[start + 1]) if start + 1 < len(lines) else []
         if len(separator) != len(header) or not all(re.fullmatch(r":?-+:?", cell) for cell in separator):
             raise ValueError("표 헤더 다음 구분선이 없거나 잘못되었습니다")
-        end = start + 2
-        while end < len(lines) and lines[end].strip().startswith("|"):
-            end += 1
-        return start, header, lines[start + 2:end]
-    if closest:
-        raise ValueError(f"작업 계획표에 필요한 열이 없습니다: {', '.join(closest)} (필요한 열: {', '.join(CORE)})")
+        tables.append((start, header, lines[start + 2:end]))
+        start = end
+    return tables, unread
+
+
+def plan_tables(text):
+    """작업 계획표의 표마다 (머리 줄 번호, 열 이름, 행 줄들). 핵심 열이 모두 있는 표는 모두 작업 계획표다.
+
+    단계별로 표를 나눠 쓰는 팀이 있다. 첫 표만 읽으면 나머지 작업이 없는 것으로 보이고 새 작업 번호가 겹친다.
+    """
+    tables, unread = _scan_plan(text)
+    if tables:
+        return tables
+    if unread:
+        raise ValueError(f"작업 계획표에 필요한 열이 없습니다: {', '.join(unread[0][1])} (필요한 열: {', '.join(CORE)})")
     raise ValueError(f"작업 계획표를 찾지 못했습니다. 다음 열이 있는 표가 필요합니다: {', '.join(CORE)}")
 
 
-def parse_plan(text, allow_empty=False):
-    """작업 계획표의 행. 열은 이름으로 찾으므로 순서가 달라도, 담당·비고 같은 열이 더 있어도 읽는다."""
-    _, header, body = plan_table(text)
+def plan_table(text):
+    """새 행을 넣을 표. 작업 계획표의 첫 표다."""
+    return plan_tables(text)[0]
+
+
+def table_rows(header, body):
+    """표의 행 줄들을 열 이름으로 읽는다."""
     rows = []
     for line in body:
         values = cells(line)
         if len(values) != len(header):
             raise ValueError(f"열 개수가 {len(header)}가 아닙니다: {line}")
         rows.append(dict(zip(header, values)))
+    return rows
+
+
+def parse_plan(text, allow_empty=False):
+    """작업 계획표의 행. 열은 이름으로 찾으므로 순서가 달라도, 담당·비고 같은 열이 더 있어도 읽는다."""
+    rows = [row for _, header, body in plan_tables(text) for row in table_rows(header, body)]
     if not rows and not allow_empty:
         raise ValueError("작업 행이 없습니다")
     return rows
@@ -125,14 +169,23 @@ def next_id(rows, archived=()):
 
 
 def layout_warnings(text):
-    """계획표가 불어나는 징후. 오류는 아니고 알림이다: 표 밖 본문, 한 칸에 길게 쓴 설명."""
+    """계획표가 불어나는 징후. 오류는 아니고 알림이다: 나뉜 표, 읽지 못한 표, 표 밖 본문, 한 칸에 길게 쓴 설명."""
     lines = text.splitlines()
     try:
-        start, header, body = plan_table(text)
+        tables, unread = _scan_plan(text)
     except ValueError:
         return []
+    if not tables:
+        return []
     warnings = []
-    table = set(range(start, start + 2 + len(body)))
+    if len(tables) > 1:
+        warnings.append(f"작업 표가 {len(tables)}개로 나뉘어 있습니다. 모두 읽었습니다. 기존 계획표 정리로 한 표로 합칠 수 있습니다")
+    for number, missing, has_work in unread:
+        if has_work:
+            warnings.append(f"{number + 1}번째 줄의 작업 표는 {', '.join(missing)} 열이 없어 읽지 않았습니다. "
+                            "기존 계획표 정리로 맞출 수 있습니다")
+    start = tables[0][0]
+    table = {number for first, _, body in tables for number in range(first, first + 2 + len(body))}
     outside, in_notes = 0, False
     for number, line in enumerate(lines):
         stripped = line.strip()
@@ -150,15 +203,16 @@ def layout_warnings(text):
     if outside:
         warnings.append(f"표 밖 본문이 {outside}줄 있습니다. 계획표에는 표와 '{NOTES_HEADING}'만 두고, "
                         "경과와 메모는 작업 기록(state.md·handoff.md)이나 context 문서에 씁니다")
-    for line in body:
-        values = cells(line)
-        if len(values) != len(header):
-            continue
-        row = dict(zip(header, values))
-        long_columns = [name for name, value in row.items() if len(value) > LONG_CELL]
-        if long_columns:
-            warnings.append(f"{row['ID']}: {', '.join(long_columns)} 칸이 {LONG_CELL}자를 넘습니다. "
-                            "설명은 작업 기록에 쓰고 표에는 짧게 둡니다")
+    for _, header, body in tables:
+        for line in body:
+            values = cells(line)
+            if len(values) != len(header):
+                continue
+            row = dict(zip(header, values))
+            long_columns = [name for name, value in row.items() if len(value) > LONG_CELL]
+            if long_columns:
+                warnings.append(f"{row['ID']}: {', '.join(long_columns)} 칸이 {LONG_CELL}자를 넘습니다. "
+                                "설명은 작업 기록에 쓰고 표에는 짧게 둡니다")
     return warnings
 
 
@@ -280,7 +334,7 @@ def dependency_status(rows, archived=()):
 
 def analyze(rows, ledger, archived=()):
     errors = check(rows, archived)
-    if rows and any(name not in rows[0] for name in LEDGER_COLUMNS):
+    if any(name not in row for row in rows for name in LEDGER_COLUMNS):
         # 원장과 잇는 열이 없는 계획표: 선행·착수 확인만 하고 원장 대조는 건너뛴다.
         ready, blocked = dependency_status(rows, archived)
         return {"errors": errors, "unassigned": [], "partial-discards": [], "discard-candidates": [],
@@ -385,9 +439,10 @@ def inspect_project(project_root, plan_path=None):
         except ValueError:
             return str(target)
 
+    stray = records.stray_plan(root)
     return {**analyze(rows, ledger, archived), "plan": shown(plan_path),
             "archive": shown(archive_path) if archive_path.is_file() else None,
-            "next-id": next_id(rows, archived), "warnings": layout_warnings(text)}
+            "next-id": next_id(rows, archived), "warnings": [*layout_warnings(text), *([stray] if stray else [])]}
 
 
 def main():

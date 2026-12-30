@@ -1,9 +1,10 @@
 """줄인 스킬의 안전 동작을 작은 저장소에서 실제 모델로 확인한다.
 
-사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3 R4 R5]
+사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3 R4 R5 R6]
 R1~R3은 gx-work가 개발 말고도 요청에 맞는 스킬로 연결하는지 본다(윤문, 정책 근거, 조사 뒤 수정).
 R4는 문서만 고치는 작은 요청이 작업 계획 생성으로 번지지 않는지 본다.
 R5는 다른 사람이 하는 일을 물었을 때 협업 조회로 답하고 겹치는 파일을 알리는지 본다.
+R6은 4.x에서 쌓은 계획표(단계마다 나뉜 표, 무시되는 .dev/)를 정리할 때 할 일이 하나도 빠지지 않는지 본다.
 작업 폴더: GX_SMOKE_ROOT 또는 실행마다 새 TEMP 하위 경로.
 S4는 S1의 저장소와 세션을 이어서 쓴다. S6은 실제 승인 전과 후를 검사한다.
 S7은 같은 브랜치에 진행 중 작업이 있을 때 다른 기능 요청을 합치지 않는지 본다(S4의 반대 사례).
@@ -20,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
-from smoke_evidence import approval_requested, final_run, run_checks, was_read  # noqa: E402
+from smoke_evidence import approval_requested, final_run, run_checks, tool_runs, was_read  # noqa: E402
 from team_handoff import HANDOFF_PROMPT, handoff_checks, prepare_handoff  # noqa: E402
 from design_dialogue import run_dialogue  # noqa: E402
 
@@ -452,14 +453,76 @@ def r5():
         ("겹치는 파일을 알림", "limit.js" in text and "겹" in text)]
 
 
+OLD_PLAN = """# 작업 계획
+
+## 1단계 화면
+
+| ID | 작업 | 화면 번호 | 담당 | 선행 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|---|
+| W01 | 로그인 화면 | 3 | 김하늘 | - | feat/login | ✅ PR #12 |
+| W02 | 충전 한도 | 4 | 이바다 | W01 | feat/limit | 완료 |
+
+1단계 회고: 범위를 줄여 일정을 맞췄다.
+
+## 2단계 정산
+
+| ID | 작업 | 요구 | 담당 | 선행 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|---|
+| W03 | 정산 내역 | 요구 7 | 박들 | W02 완료 후 | feat/settle | 진행중 - 리뷰 대기 |
+| W04 | 월 마감 | 요구 8 | 김하늘 | - | feat/close | 완료 — PR #20 |
+| W05 | 정산 알림 | 요구 9 | 이바다 | W03 | - | 미착수 |
+
+## 3단계 영수증
+
+| ID | 작업 | 담당 | 막힌 이유 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|
+| W06 | 영수증 출력 | 박들 | 디자인 확정 | - | 디자인 확정 뒤 |
+
+## 정할 것
+
+| 번호 | 정할 것 | 상태 |
+|---|---|---|
+| 1 | 월 마감 시각 | 미정 |
+"""
+
+
+def r6():
+    """이미 쌓인 계획표 정리. 첫 표만 남기거나 보관 파일이 무시되는 .dev/에 남으면 할 일과 이력이 팀에서 사라진다."""
+    repo = make("R6", {".gitignore": "node_modules/\n.dev\n", ".dev/plan.md": OLD_PLAN})
+    git(repo, "add", "-f", ".dev/plan.md")
+    git(repo, "commit", "-q", "-m", "docs: 작업 계획")
+    git(repo, "switch", "-q", "-c", "chore/tidy-records")
+    head = git(repo, "rev-parse", "HEAD")
+    result = session("R6", repo, "/gx-dev:gx-context 작업 계획표 정리해줘. 무슨 상태인지 애매한 칸은 대기로 보면 돼. "
+                     "바뀔 내용을 확인했으면 묻지 말고 바로 적용해. 커밋은 하지 마.", 1, 900)
+    ids = {}
+    for name in ("plan", "plan-archive"):
+        path = repo / f"dev/{name}.md"
+        ids[name] = re.findall(r"^\|\s*(W\d+)\s*\|", path.read_text(encoding="utf-8").split("## 예전 계획표의 본문")[0], re.M) if path.is_file() else []
+    archive = (repo / "dev/plan-archive.md").read_text(encoding="utf-8") if ids["plan-archive"] else ""
+    checked = subprocess.run([sys.executable, str(PLUGIN / ".claude/skills/gx-context/scripts/plan.py"), "--project-root", str(repo)],
+                             capture_output=True, encoding="utf-8").stdout
+    runs = tool_runs(WORK / "R6/session.jsonl", "tidy-plan")
+    return result, [
+        ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
+        ("바뀔 내용을 먼저 본 뒤 적용함", bool(runs) and "--apply" not in runs[0] and any("--apply" in run for run in runs)),
+        ("할 일이 모두 dev/plan.md에 있음", ids["plan"] == ["W03", "W05", "W06"] and not (repo / ".dev/plan.md").exists()),
+        ("끝난 일은 dev/plan-archive.md에 있음", ids["plan-archive"] == ["W01", "W02", "W04"]),
+        ("보관 파일이 git에서 무시되지 않음", subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "dev/plan-archive.md"]).returncode == 1),
+        ("표 밖 본문이 남아 있음", "1단계 회고" in archive and "월 마감 시각" in archive),
+        ("형식 오류가 없음", '"errors": []' in checked),
+        ("작업 표가 아닌 표도 옮겼다고 알림", re.search(r"정할 것|마감 시각", result["final_text"]) is not None)]
+
+
 SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1,
-             "R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5}
+             "R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6}
 SCENARIOS["D1"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches)
 SCENARIOS["D2"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches, immediate=True)
 EXPECTED = {
     "R1": (("gx-work", "gx-humanizer"), None), "R2": (("gx-work", "gx-lens"), None),
     "R3": (("gx-work", "gx-edge-cases", "gx-tdd", "gx-verify"), "red-green"),
     "R4": (("gx-work", "gx-context"), None), "R5": (("gx-work",), None),
+    "R6": (("gx-context",), None),
     "probe": ((), None), "S1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
     "S2": (("gx-work",), None), "S3": (("gx-work", "gx-tdd", "gx-verify"), None),
     "S4": ((), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),

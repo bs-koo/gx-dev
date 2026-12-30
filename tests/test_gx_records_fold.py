@@ -4,8 +4,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -133,6 +135,55 @@ class CandidateTests(FoldCase):
         result = records.fold(self.root, base="release")
         self.assertIsNone(result["base"])
         self.assertEqual(result["candidates"], [])
+        self.assertIn("release", result["note"])
+
+    def test_base_branch_may_be_written_with_the_remote_name(self):
+        self.git("update-ref", "refs/remotes/origin/develop", "develop")
+        for name in ("origin/develop", "refs/remotes/origin/develop", "refs/heads/develop"):
+            result = records.fold(self.root, base=name)
+            self.assertEqual((result["base"], self.works(result)), ("develop", ["feat-done"]), name)
+
+    def test_folder_without_records_is_folded_only_when_named(self):
+        self.git("switch", "-q", "develop")
+        self.write(".dev/tools/README.md", "# 도구\n")
+        self.write(".dev/tools/run.sh", "echo\n")
+        self.commit("기록이 아닌 폴더")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+        result = records.fold(self.root, base="develop")
+        self.assertEqual(self.works(result), ["feat-done"])
+        self.assertEqual(self.works(result, "skipped"), ["tools"])
+        self.assertIn("작업 기록", result["skipped"][0]["reason"])
+        result = records.fold(self.root, base="develop", apply=True, works=["tools", "없는-폴더", "feat-now"])
+        self.assertEqual(result["folded"], ["dev/done/tools.md"])
+        self.assertEqual(sorted(self.works(result, "skipped")), ["feat-now", "없는-폴더"])
+        self.assertTrue((self.root / "dev/feat-done/state.md").is_file())
+        done = (self.root / "dev/done/tools.md").read_text(encoding="utf-8")
+        self.assertIn("인계 요약도 작업 기록(state.md)도 없이", done)
+        self.assertIn('git log --all --stat -- ".dev/tools"', done)
+        self.assertIn("- README.md\n- 그 밖의 파일 1개", done)
+
+    def test_recent_branch_without_a_finished_record_is_left_alone(self):
+        for status, folded in (("in_progress", []), ("completed", ["feat-live"])):
+            with self.subTest(status=status):
+                self.git("switch", "-q", "develop")
+                self.write("dev/feat-live/state.md", state("feat/live", status=status))
+                self.commit(f"아직 쓰는 브랜치 {status}")
+                self.git("branch", "-f", "feat/live", "develop")
+                self.git("switch", "-q", "feat/now")
+                self.git("merge", "-q", "-m", "기준 합치기", "develop")
+                result = records.fold(self.root, base="develop")
+                self.assertEqual([work for work in self.works(result) if work != "feat-done"], folded)
+        self.git("switch", "-q", "develop")
+        self.write("dev/feat-live/state.md", state("feat/live", status="in_progress"))
+        self.commit("다시 진행")
+        self.git("branch", "-f", "feat/live", "develop")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+        self.assertEqual(self.works(records.fold(self.root, base="develop", works=["feat-live"])), ["feat-live"])
+        # 30일 넘게 커밋이 없는 브랜치는 멈춘 작업으로 보고 접는다.
+        with mock.patch.object(records.time, "time", return_value=time.time() + 40 * 86400):
+            self.assertIn("feat-live", self.works(records.fold(self.root, base="develop")))
 
 
 class ApplyTests(FoldCase):
@@ -181,6 +232,33 @@ class ApplyTests(FoldCase):
         self.assertIn("dev/done/feat-legacy.md", result["folded"])
         self.assertFalse((self.root / ".dev/feat-legacy").exists())
         self.assertFalse((self.root / ".dev").exists())
+
+    def test_done_record_names_the_committed_documents_it_replaced(self):
+        self.git("switch", "-q", "develop")
+        self.finished("feat/docs", handoff=False)
+        self.write("dev/feat-docs/design.md", "# 설계\n")
+        self.write("dev/feat-docs/reports/t1.md", "보고\n")
+        self.commit("예전 방식의 문서")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+        # 내 컴퓨터에만 있는 파일은 적지 않는다. 사람마다 결과가 달라지면 두 사람이 접을 때 충돌한다.
+        self.write("dev/feat-docs/local.md", "나만 가진 메모\n")
+        records.fold(self.root, base="develop", apply=True)
+        done = (self.root / "dev/done/feat-docs.md").read_text(encoding="utf-8")
+        self.assertIn("## 함께 지운 파일", done)
+        self.assertIn("- design.md\n- 그 밖의 파일 1개", done)
+        self.assertNotIn("local.md", done)
+
+    def test_two_folders_with_the_same_name_do_not_overwrite_each_other(self):
+        self.git("switch", "-q", "develop")
+        self.write(".dev/feat-done/state.md", state("feat/done", goal="옛 폴더의 기록"))
+        self.commit("같은 이름의 옛 기록")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+        result = records.fold(self.root, base="develop", apply=True)
+        self.assertEqual(result["folded"], ["dev/done/feat-done.md"])
+        self.assertIn("같은 이름", result["skipped"][0]["reason"])
+        self.assertTrue((self.root / ".dev/feat-done/state.md").is_file())
 
     def test_an_existing_done_record_is_not_overwritten(self):
         self.write("dev/done/feat-done.md", MARK + "먼저 접힌 기록\n")
@@ -259,6 +337,19 @@ class PlanArchiveTests(FoldCase):
         self.assertEqual(result["archived-rows"], ["W08"])
         self.assertEqual(self.plan_ids("plan-archive.md"), ["W07", "W09", "W08"])
         self.assertEqual(self.plan_ids("plan.md"), [])
+
+    def test_rows_of_every_work_table_move_to_the_archive(self):
+        self.git("switch", "-q", "develop")
+        self.write("dev/plan.md", PLAN + "\n## 2단계\n\n| ID | 작업 | 의존 | 작업 위치 | 상태 | 비고 |\n|---|---|---|---|---|---|\n"
+                                         "| W10 | 정산 | - | feat/x | 완료 | PR #9 |\n| W11 | 마감 | W10 | - | 대기 | |\n")
+        self.commit("단계별 표")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+        result = records.fold(self.root, base="develop", apply=True)
+        self.assertEqual(result["archived-rows"], ["W07", "W09", "W10"])
+        self.assertEqual(self.plan_ids("plan.md"), ["W08", "W11"])
+        self.assertEqual(self.plan_ids("plan-archive.md"), ["W07", "W09", "W10"])
+        self.assertIn("PR #9", (self.root / "dev/plan-archive.md").read_text(encoding="utf-8"))
 
     def test_rows_finished_only_on_this_branch_stay_in_the_plan(self):
         self.write("dev/plan.md", PLAN.replace("| W08 | 한도 알림 | W07 | - | - | 대기 |",
