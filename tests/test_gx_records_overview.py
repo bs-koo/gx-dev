@@ -64,11 +64,11 @@ def team(root):
     def other(name, files, minute, base=":1", author="김", **options):
         return commit(REMOTE + name, files, base=base, author=author, when=START + minute * 60, **options)
 
-    landed = {"src/merged.js": "merged\n", "src/bare.js": "bare\n", "src/squashed.js": "들어간 뒤 더 고침\n",
+    landed = {"src/flip.js": "new\n", "src/drift.js": "drift\n", "src/merged.js": "merged\n", "src/bare.js": "bare\n", "src/squashed.js": "들어간 뒤 더 고침\n",
               "src/folded.js": "folded\n", "src/base.js": "base\n", "dev/plan.md": PLAN % "완료",
               "dev/feat-squashed/state.md": state("feat/squashed", "스쿼시"), "dev/done/feat-folded.md": MARK}
     repository(root, "".join([
-        commit(DEVELOP, {"src/limit.js": "limit\n", "src/report.js": "report\n", "src/view.js": "view\n",
+        commit(DEVELOP, {"src/limit.js": "limit\n", "src/report.js": "report\n", "src/view.js": "view\n", "src/flip.js": "old\n",
                          "dev/README.md": MARK, "dev/plan.md": PLAN % "대기"}, mark=1),
         other("feat/limit-ui", {"src/limit.js": "ui\n", "src/view.js": "ui\n",
                                 "dev/feat-limit-ui/state.md": state("feat/limit-ui", "한도 화면", "work-id: W07\n")}, 50),
@@ -81,6 +81,8 @@ def team(root):
         other("feat/removes", {"src/limit.js": None}, 10),
         # 한 달 넘게 멈춘 브랜치
         other("feat/paused", {"src/limit.js": "paused\n"}, -60 * 24 * 40),
+        # 기록 없이 스쿼시로 들어간 뒤 기준 브랜치에서 같은 파일을 더 고친 브랜치
+        other("feat/drift", {"src/drift.js": "drift\n"}, 8),
         # 이미 들어간 브랜치: 머지, 기록 없이 스쿼시, 스쿼시 뒤 기준 브랜치에서 더 고침, 스쿼시 뒤 접힘
         other("feat/merged", {"src/merged.js": "merged\n"}, 5),
         other("feat/bare", {"src/bare.js": "bare\n"}, 4),
@@ -96,6 +98,9 @@ def team(root):
         # 기준 브랜치를 자기 쪽으로 합친 브랜치
         other("feat/synced", {"src/synced.js": "synced\n"}, 61),
         other("feat/synced", landed, 62, base=None, merges=[DEVELOP]),
+        # 기준 브랜치의 예전 내용으로 되돌리는 브랜치. 그 내용이 예전에 있었다고 이미 들어간 것은 아니다
+        other("feat/flip-back", {"src/flip.js": "old\n"}, 61, base=DEVELOP),
+        commit(DEVELOP, {"src/drift.js": "drift 뒤에 고침\n"}, when=START + 3800),
         commit(MINE, {"src/limit.js": "mine\n", "dev/plan.md": PLAN % "진행"}, base=DEVELOP, when=START + 4200),
         commit("refs/heads/feat/local", {"src/local.js": "local\n"}, base=DEVELOP),
         point(REMOTE + "develop", DEVELOP), point(REMOTE + "feat/mine", MINE)]))
@@ -120,11 +125,11 @@ class OverviewTests(SharedRepository):
         cls.works = {item["branch"]: item for item in cls.result["works"]}
 
     def test_branches_that_touch_my_files_come_first_and_then_the_most_recent(self):
-        self.assertEqual(list(self.works), ["feat/limit-ui", "feat/removes", "feat/synced", "feat/stack-2", "feat/report",
-                                            "feat/plain", "feat/old", "feat/claimed"])
+        self.assertEqual(list(self.works), ["feat/limit-ui", "feat/removes", "feat/synced", "feat/flip-back", "feat/stack-2",
+                                            "feat/report", "feat/plain", "feat/old", "feat/claimed"])
 
     def test_landed_branches_my_branch_and_local_branches_are_left_out(self):
-        for name in ("feat/merged", "feat/hotfix", "feat/bare", "feat/squashed", "feat/folded", "feat/mine", "feat/local",
+        for name in ("feat/merged", "feat/hotfix", "feat/bare", "feat/drift", "feat/squashed", "feat/folded", "feat/mine", "feat/local",
                      "develop", "main"):
             self.assertNotIn(name, self.works)
 
@@ -183,7 +188,13 @@ class OverviewTests(SharedRepository):
     def test_older_branches_are_shown_on_request_and_long_lists_are_cut(self):
         result = records.overview(self.root, days=60, limit=3)
         self.assertEqual([[item["branch"] for item in result["works"]], result["omitted"], result["stale"]],
-                         [["feat/limit-ui", "feat/removes", "feat/paused"], 6, 0])
+                         [["feat/limit-ui", "feat/removes", "feat/paused"], 7, 0])
+
+    def test_long_file_lists_are_cut_and_counted(self):
+        self.assertEqual(records.few(["b", "a", "c"]), {"overlap": ["a", "b", "c"], "overlap-count": 3})
+        many = [f"f{number:02}" for number in range(records.OVERLAP_SHOWN + 5)]
+        self.assertEqual(records.few(many), {"overlap": many[:records.OVERLAP_SHOWN], "overlap-count": records.OVERLAP_SHOWN + 5})
+        self.assertEqual(self.works["feat/limit-ui"]["overlap-count"], 1)
 
     def test_unknown_base_is_told(self):
         self.assertIn("기준 브랜치", records.overview(self.root, base="no-such-branch")["note"])

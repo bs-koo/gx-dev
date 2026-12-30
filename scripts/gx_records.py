@@ -957,12 +957,19 @@ def closing(root, base=None, since=None):
 OVERVIEW_LIMIT = 20
 # 마지막 커밋이 이 날수 안인 브랜치만 본다. 지우지 않고 남은 옛 브랜치까지 읽으면 느리고, 멈춘 작업이 진행 중처럼 보인다.
 RECENT_DAYS = 30
+# 겹치는 파일을 보여 주는 수. 전체 수는 overlap-count로 알린다.
+OVERLAP_SHOWN = 10
 _OVERVIEW_KEYS = ("goal", "status", "work-id", "current-step")
 _TREE_PAIR = re.compile(r"[0-9a-f]{40,64} [0-9a-f]{40,64}\n")
 
 
 def _iso(seconds):
     return datetime.fromtimestamp(seconds).astimezone().isoformat(timespec="seconds")
+
+
+def few(paths):
+    paths = sorted(paths)
+    return {"overlap": paths[:OVERLAP_SHOWN], "overlap-count": len(paths)}
 
 
 def _object_ids(root, names):
@@ -994,6 +1001,26 @@ def _changes(root, pairs):
     if status or len(found) != len(pairs):
         raise ValueError("다른 브랜치의 변경을 읽지 못했습니다")
     return dict(zip(pairs, found))
+
+
+def _past_contents(root, settled, since):
+    """settled가 since(초) 뒤에 한 번이라도 가졌던 내용: {(경로, 파일 ID 또는 지웠으면 None): 마지막으로 그 내용이 된 시각}"""
+    # 본줄기만 따라가고 머지는 합쳐진 결과를 본다. 합쳐지기 전 브랜치 안의 중간 내용은 기준 브랜치가 가졌던 것이 아니다.
+    status, output = _git(root, "-c", "log.showSignature=false", "log", "--stdin", "--first-parent", "-m", "-z", "--raw", "--no-abbrev",
+                          "--no-renames", f"--since={int(since)}", "--format=%x01%ct", data="".join(tip + "\n" for tip in settled))
+    if status:
+        raise ValueError("기준 브랜치의 이력을 읽지 못했습니다")
+    past, when, blob = {}, 0, None
+    for token in output.split("\0"):
+        token = token.lstrip("\n")
+        if token.startswith("\x01"):
+            when = int(token[1:])
+        elif token.startswith(":") and blob is None:
+            blob = token.split()[3]
+        elif blob is not None:
+            key = (token, blob if blob.strip("0") else None)
+            past[key], blob = max(when, past.get(key, 0)), None
+    return past
 
 
 def _blob_texts(root, names):
@@ -1041,7 +1068,7 @@ def _unlanded(root, tips, settled):
 
 
 def _open_works(root, oid, days):
-    """기준 브랜치(oid)에 아직 들어가지 않은 원격 브랜치의 작업. 최근에 커밋된 순서다. 브랜치 수와 관계없이 git을 다섯 번만 부른다.
+    """기준 브랜치(oid)에 아직 들어가지 않은 원격 브랜치의 작업. 최근에 커밋된 순서다. 브랜치 수와 관계없이 git을 여섯 번만 부른다.
 
     works의 각 항목은 branch·ref·tip·author·updated와 아래를 갖는다. skipped는 바뀐 파일을 알 수 없는 브랜치, stale은 days일 넘게
     멈춰 보지 않은 브랜치의 수다. main·develop처럼 오래 쓰는 브랜치에 들어간 것도 끝난 작업으로 본다.
@@ -1068,7 +1095,7 @@ def _open_works(root, oid, days):
         elif int(updated) < time.time() - days * 86400:
             result["stale"] += 1
         else:
-            works.append({"branch": parts[3], "ref": "/".join(parts[2:]), "tip": tip, "author": author,
+            works.append({"branch": parts[3], "ref": "/".join(parts[2:]), "tip": tip, "author": author, "when": int(updated),
                           "updated": _iso(int(updated)), "on": None, "merged": []})
     if not works:
         return result
@@ -1152,19 +1179,15 @@ def _open_works(root, oid, days):
     asked = []
     for work in works:
         own = [path for pair in own_records(work) for path in pair]
-        asked += [f"{base}:{path}" for base in settled for path in (*changes[pairs[work["ref"]][0]], *own)]
-        asked += [f"{work['tip']}:{path}" for path in own]
+        asked += [f"{oid}:{path}" for path in changes[pairs[work["ref"]][0]]]
+        asked += [f"{commit}:{path}" for commit in (*settled, work["tip"]) for path in own]
     ids = _object_ids(root, asked)
     record_names = names(root)
     for work in works:
         whole, theirs, ours = pairs[work["ref"]]
-
-        def settled_already(path, blob):
-            there = [ids.get(f"{base}:{path}") for base in settled]
-            return blob in there if blob else not any(there)
-
-        work["changed"] = {path for path, blob in changes[whole].items() if not settled_already(path, blob)}
-        work["theirs"] = work["changed"] & changes[theirs].keys()
+        # 기준 브랜치의 지금 내용과 같은 파일은 합칠 것이 없다.
+        work["changed"] = {path for path, blob in changes[whole].items() if ids.get(f"{oid}:{path}") != blob}
+        work["theirs"] = changes[theirs].keys()
         work["ours"] = set(changes[ours]) if ours else set()
         # 작업 기록이 기준 브랜치에 그대로 있으면 그 뒤 코드가 달라졌어도 들어간 작업이다. 접힌 기록이 있으면 코드 차이가 없을 때만 그렇게 본다.
         # 착수만 하고 아직 코드가 없는 브랜치는 어느 쪽도 아니므로 남는다.
@@ -1173,6 +1196,17 @@ def _open_works(root, oid, days):
         folded = any(ids[f"{base}:{done}"] for base in settled for done, _ in own_records(work))
         if work["changed"] and not landed and (not folded or any(not is_record(path, record_names) for path in work["changed"])):
             result["works"].append(work)
+    if not result["works"]:
+        return result
+    # 작업 기록이 없는 브랜치도 스쿼시로 들어갔을 수 있다. 브랜치의 마지막 커밋 뒤에 기준 브랜치가 똑같은 내용을 가진 적이 있으면
+    # 그 파일은 들어간 것이다. 그보다 앞서 있던 내용은 세지 않는다(예전 내용으로 되돌리는 브랜치). 두 PC의 시계 차이로 10분은 봐준다.
+    slack = 600
+    past = _past_contents(root, settled, min(work["when"] for work in result["works"]) - slack)
+    for work in result["works"]:
+        blobs = changes[pairs[work["ref"]][0]]
+        work["changed"] = {path for path in work["changed"] if past.get((path, blobs[path]), 0) < work["when"] - slack}
+        work["theirs"] = work["changed"] & work["theirs"]
+    result["works"] = [work for work in result["works"] if work["changed"]]
     return result
 
 
@@ -1227,7 +1261,7 @@ def overview(root, base=None, paths=(), days=RECENT_DAYS, limit=OVERVIEW_LIMIT):
             "branch": work["branch"], "ref": work["ref"], "record": record,
             **{key: fields.get(key) for key in _OVERVIEW_KEYS}, "author": work["author"], "updated": work["updated"],
             "on": work["on"], "merged": work["merged"],
-            "files": sum(not is_record(path, folders) for path in work["changed"]), "overlap": work["overlap"]})
+            "files": sum(not is_record(path, folders) for path in work["changed"]), **few(work["overlap"])})
     return result
 
 
@@ -1239,7 +1273,7 @@ def overlapping(root, paths, base=None):
     _, oid = base_ref(root, base) if mine else (None, None)
     if oid is None:
         return []
-    return [{"ref": work["ref"], "author": work["author"], "updated": work["updated"], "files": sorted(mine & work["theirs"])}
+    return [{"ref": work["ref"], "author": work["author"], "updated": work["updated"], **few(mine & work["theirs"])}
             for work in _open_works(root, oid, RECENT_DAYS)["works"] if mine & work["theirs"]]
 
 

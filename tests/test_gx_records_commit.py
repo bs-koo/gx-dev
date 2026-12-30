@@ -71,8 +71,8 @@ class OverlapNoticeTests(RecordsFixture):
             # 오래 멈춘 브랜치까지 알리면 커밋마다 같은 알림이 쌓인다.
             commit(REMOTE + "feat/stale", {"app.txt": "stale\n"}, base=base, when=now - 40 * 86400)]))
         self.write(self.root, "app.txt", "changed\n")
-        self.assertEqual([(item["ref"], item["author"], item["files"]) for item in self.index("prepare")["overlap"]],
-                         [("origin/feat/other", "김", ["app.txt"])])
+        self.assertEqual([(item["ref"], item["author"], item["overlap"], item["overlap-count"]) for item in self.index("prepare")["overlap"]],
+                         [("origin/feat/other", "김", ["app.txt"], 1)])
 
 
 class PlanFormatTests(RecordsFixture):

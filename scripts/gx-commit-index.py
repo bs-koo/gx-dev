@@ -34,6 +34,8 @@ LARGE_DEV_FILE = 50 * 1024 * 1024
 # commit 액션이 커밋하지 않는 브랜치(훅 G1과 같다). 저장소 commit 훅(포매터·린트)은 오래 걸릴 수 있다.
 PROTECTED = ('main', 'master', 'develop')
 COMMIT_TIMEOUT = 600
+# 바뀐 파일을 모두 읽어 저장소에 넣는 단계는 파일이 수백 개면 바쁜 PC에서 30초를 넘긴다.
+STAGE_TIMEOUT = 300
 # AI 도구가 커밋 끝에 붙이는 꼬리표. 스킬은 붙이지 않기로 했지만 하네스가 붙이라고 지시하면 모델이 따르기도 하므로 여기서 지운다.
 # 사람을 적은 Co-Authored-By는 그대로 둔다.
 TOOL_ATTRIBUTION = re.compile(r'(?:Co-Authored-By:.*<noreply@(?:anthropic|openai)\.com>|Claude-Session:\s*https?://\S+'
@@ -539,7 +541,7 @@ def run(payload):
                             staged_index.write_bytes(original)
                             keep_time(staged_index, index.stat().st_mtime_ns)
                     if selected is None:
-                        git(root, 'add', '-A', index=staged_index)
+                        git(root, 'add', '-A', index=staged_index, timeout=STAGE_TIMEOUT)
                     elif selected:
                         # 이미 `git rm`으로 staged된 삭제는 작업 트리와 index 어디에도 없어 add가 pathspec 오류를 낸다.
                         # HEAD에 있던 경로면 삭제가 이미 담긴 것이므로 add에서만 빼고, 어디에도 없던 경로는 그대로 오류로 둔다.
@@ -550,7 +552,8 @@ def run(payload):
                                 and git(root, 'cat-file', '-e', f"{meta['head'][0]}:{p}", check=False).returncode == 0]
                         present = [p for p in selected if p not in gone]
                         if present:
-                            git(root, '--literal-pathspecs', 'add', '-A', '--', *present, index=staged_index)
+                            git(root, '--literal-pathspecs', 'add', '-A', '--', *present, index=staged_index,
+                                timeout=STAGE_TIMEOUT)
                     if meta['head'][0]:
                         git(root, 'reset', '-q', meta['head'][0], '--', *specs, index=staged_index)
                     else:
