@@ -50,7 +50,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 - 배포 기본 민감 패턴(`.env*`, `*.key` 등)과 프로젝트 `sensitiveFilePatterns`에 걸리는 파일은 기본으로 뺀다. 사용자가 넣으라고 한 파일만 `allowSensitive`로 넘긴다. 소스 코드가 이름 때문에 빠졌다면 넣을지 한 번 묻는다.
 - 기록 폴더 `dev/`의 작업 폴더에서는 `state.md`·`decisions.md`·`handoff.md`만 커밋한다. 나머지(보고·diff·로그)와 50MiB가 넘는 파일은 스크립트가 뺀다. config `devArtifacts`가 `local`이면 그 값을 넘긴다.
 - 추적 중인 빌드 산출물(config `projectTypes.*.artifacts`)이 있으면 알리고, 사용자가 원하면 `prepare`의 `untrack`에 넣어 추적만 해제한다.
-- 준비 결과에 `recordsSetup`·`recordsIgnored`·`foldable`이 있으면 [기록 폴더 알림](references/records.md)대로 알린다. 여기서 `.gitignore`를 직접 고치지 않는다.
+- 준비 결과에 `records…`·`closing`·`planWarnings`·`foldable…`·`overlap` 키가 있거나 작업 계획표 오류로 준비가 멈추면 [기록 알림](references/records.md)대로 알린다. 여기서 `.gitignore`를 직접 고치지 않는다.
 
 ## 커밋하는 방법
 

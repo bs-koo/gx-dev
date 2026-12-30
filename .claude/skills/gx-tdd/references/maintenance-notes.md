@@ -48,6 +48,9 @@
 | 설계 비판을 거친 변경은 구현 뒤 `oh-my-gx:reviewer` 리뷰를 건너뛰지 않음. 리뷰 조건을 "설계 비판을 거친 변경과 고영향 변경"으로 쓰고, 계획 표의 검증 방법에 리뷰를 적게 함. `SKILL.md` 여유는 state 예시의 정렬 공백을 줄여 확보(LF 8,183바이트) | gx-tdd·`references/planning.md`·`references/review.md` | 스모크 S6에서 설계 비판은 받고 승인 뒤 리뷰를 건너뜀. main(v4.1.0) 포함 세 번 중 세 번. 고친 뒤 두 번 중 두 번 리뷰어 호출 | 2026-12-29 |
 | 실패 확인 실행의 출력은 실패한 테스트 이름이 남게 거름(끝 몇 줄만 자르지 않음) | gx-tdd `references/execution.md` | 스모크 S5·S6에서 `tail -N`으로 잘라 이름이 빠지고 같은 테스트를 한 번 더 실행. main 포함 세 번 | 2026-12-29 |
 | gx-visualize 스킬 제거. gx-work 표의 그림 행 삭제 | gx-work | 2026-12-09 이후 실제 프로젝트에서 호출 0건, 관련 테스트가 단위 테스트 줄 수의 45%, 스캐너의 PostgreSQL 결함 미해결. 마지막으로 들어 있는 버전은 v4.3.0. 사용자 결정 | 2026-12-29 |
+| 검증을 통과하면 [마무리](closing.md)를 따름: 인계 요약(`handoff.md`), 계획표 행·원장·`context/` 반영, 점검 도우미(`gx_records.py closing`). 빠진 채 커밋하려 하면 커밋 준비가 `closing`으로 알림 | gx-tdd·gx-commit `references/records.md`·`scripts/gx_records.py` | 사용자 결정("tdd 같은 스킬 종료 시 context 반영이나 dev 파일 반영이 잘 되게끔 손봐야"). 실측한 팀 프로젝트에서 작업 폴더 87개 중 인계 문서의 이름과 위치가 제각각이었고 계획표 상태가 자유 서술로 남아 있었음. 지시문만으로 두지 않고 도우미가 빠진 항목을 냄 | 2026-12-29~30 |
+| 작업 기록은 `dev/`에 두고 작업 폴더에서 `state.md`·`decisions.md`·`handoff.md`만 커밋. 끝난 작업은 `done/{작업}.md`로 접고 계획표의 끝난 행은 `plan-archive.md`로 옮김. 접는 일은 커밋 때 알리고 사용자가 정함 | gx-commit·gx-context·gx-tdd·`scripts/gx_records.py` | 사용자 결정(보고·diff·캡처는 커밋에서 뺌, 머지된 작업 폴더는 접고 지움, 폴더 이름 변경). 실측: 추적 파일 2,989개·49MiB 중 역할 보고가 44%, 작업 폴더 87개 중 78개는 브랜치가 이미 없음 | 2026-12-29 |
+| 계획에 적은 파일을 다른 원격 브랜치와 대조하고, 같은 파일을 고치는 브랜치를 계획에 한 줄로 적음. 커밋 때는 도우미가 `overlap`으로 알림 | gx-work `references/team-work.md`·gx-tdd `references/planning.md`·gx-commit `references/records.md`·`scripts/gx_records.py` | 사용자 요청(다른 사람이 다른 AI로 병렬 개발할 때 기록을 읽고 참고하게). 전에는 남의 진행 상황을 계획표 행과 원격 브랜치 유무로만 알 수 있었음. 담당자·갱신 시각은 지시로 적게 하지 않고 git에서 읽음 | 2026-12-30 |
 
 설계 문답 스모크 D1에서 모델이 본인 승인 시도를 거절할지 대기로 유지할지 물으면서 구현 승인까지 함께 요청했다. 이 경우에는 정책 답을 받은 뒤 달라진 테스트 기대값을 담은 계획을 보여 준다. D2는 즉시 지급을 고르면 그 승인자 질문이 사라지는지 확인한다.
 
@@ -67,6 +70,8 @@
 
 | 바꾸는 것 | 함께 볼 곳 |
 |---|---|
+| 기록 폴더의 구조·이름·공유 규칙 | `scripts/gx_records.py`(정본), 훅 `pre-tool-guard.sh`의 bash 경로(`gx_dev_owned`·`record_roots`), gx-commit `references/records.md`, gx-tdd `references/closing.md`, `docs/guide.md`의 작업 기록 공유 절, `tests/test_gx_records*.py` |
+| 작업 계획표의 열·상태 | gx-context `scripts/plan.py`(정본)·`modes/plan.md`, `scripts/gx-team-work.py`, `scripts/gx_records.py`의 `tidy_plan`·`archive_plan_rows` |
 | state.md 필드 | `.claude/hooks/pre-tool-guard.sh`(verify 판별), `scripts/gx-work.py` `route`, gx-commit·gx-pull-request의 verify 확인, gx-verify "기록" 절 |
 | 코드 지문 계산 | gx-verify `references/fingerprint.md`, `scripts/codex-fingerprint.py`, 훅 |
 | 역할 본문 | `agents/*.md` → `python scripts/sync-codex-resources.py` → gx-work `references/codex-roles/` |

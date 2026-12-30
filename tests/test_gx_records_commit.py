@@ -1,7 +1,9 @@
 """커밋 준비가 마무리에서 빠진 기록을 알려 주고, 이번 커밋이 만든 작업 계획표 오류에서 멈추는지."""
+import time
 import unittest
 
 from test_gx_aux_delivery import INDEX
+from test_gx_records_overview import REMOTE, build, commit, point
 from test_gx_records_scripts import RecordsFixture
 
 PASSED = ("pipeline: gx-tdd\nstatus: in_progress\nverify-status: passed\nrun-id: run-1\ngoal: 한도 추가\n"
@@ -57,6 +59,20 @@ class FoldableRowsTests(RecordsFixture):
     def test_rows_are_not_offered_while_the_plan_is_being_changed(self):
         self.write(self.root, "dev/plan.md", PLAN.replace("| 진행 |", "| 완료 |").replace("| 대기 |", "| 진행 |"))
         self.assertNotIn("foldableRows", self.index("prepare"))
+
+
+class OverlapNoticeTests(RecordsFixture):
+    def test_prepare_names_recent_branches_that_change_the_same_files(self):
+        now, base = int(time.time()), "refs/heads/feat/a^0"
+        build(self.root, "".join([
+            point(REMOTE + "develop", base),
+            commit(REMOTE + "feat/other", {"app.txt": "other\n", "other.txt": "x\n"}, base=base, author="김", when=now - 3600),
+            commit(REMOTE + "feat/apart", {"apart.txt": "x\n"}, base=base, when=now),
+            # 오래 멈춘 브랜치까지 알리면 커밋마다 같은 알림이 쌓인다.
+            commit(REMOTE + "feat/stale", {"app.txt": "stale\n"}, base=base, when=now - 40 * 86400)]))
+        self.write(self.root, "app.txt", "changed\n")
+        self.assertEqual([(item["ref"], item["author"], item["files"]) for item in self.index("prepare")["overlap"]],
+                         [("origin/feat/other", "김", ["app.txt"])])
 
 
 class PlanFormatTests(RecordsFixture):
@@ -125,6 +141,7 @@ class PlanFormatTests(RecordsFixture):
         self.write(self.root, "dev/plan.md", PLAN.replace("| 대기 |", "| 진행 |"))
         result = self.index("prepare")
         self.assertNotIn("planWarnings", result)
+        self.assertNotIn("overlap", result)
         self.assertIn("dev/plan.md", [row["path"] for row in result["files"]])
 
     def test_rows_in_the_archive_count_as_known_works(self):

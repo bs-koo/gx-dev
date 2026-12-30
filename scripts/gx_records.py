@@ -5,6 +5,7 @@
 프로젝트가 다른 용도로 쓰는 dev/ 폴더는 기록 폴더로 보지 않는다. 그런 프로젝트는 .dev/를 계속 쓴다.
 """
 import argparse
+from datetime import datetime
 import importlib.util
 import json
 import os
@@ -13,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 NAME = "dev"
 LEGACY = ".dev"
@@ -53,7 +55,7 @@ README_TEXT = MARKER + """
 ## 읽는 순서
 
 1. `plan.md`에서 진행 중인 작업과 내가 할 작업의 선행 작업을 본다.
-2. 다른 사람이 진행 중인 작업은 그 브랜치에 있다. `git fetch` 뒤 `git show origin/<브랜치>:dev/<작업>/state.md`로 읽는다.
+2. 다른 사람이 진행 중인 작업은 그 브랜치에 있다. `git fetch` 뒤 `git show origin/<브랜치>:dev/<작업>/state.md`로 읽는다. GX 플러그인이 있으면 "지금 누가 뭐 하고 있어?"라고 물어 한 번에 볼 수 있다.
 3. 과거에 정한 것은 `done/`과 프로젝트의 `context/` 문서에서 찾는다.
 
 ## 고칠 때
@@ -300,16 +302,21 @@ _STATE_FIELD = re.compile(r"^\s*([a-z][a-z-]*):\s*(.*?)\s*$")
 _STATE_BODY_LIMIT = 20000
 
 
-def _git(root, *args):
+def _git_bytes(root, *args, data=None):
     env = dict(os.environ, GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
         env.pop(key, None)
     try:
         result = subprocess.run(["git", "-c", f"safe.directory={Path(root).as_posix()}", *args], cwd=root, env=env,
-                                capture_output=True, timeout=60)
+                                input=None if data is None else data.encode("utf-8"), capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
-        return 128, ""
-    return result.returncode, result.stdout.decode("utf-8", errors="replace")
+        return 128, b""
+    return result.returncode, result.stdout
+
+
+def _git(root, *args, data=None):
+    status, output = _git_bytes(root, *args, data=data)
+    return status, output.decode("utf-8", errors="replace")
 
 
 def state_header(text, wanted=None):
@@ -356,21 +363,31 @@ def configured_base(root):
     return value if isinstance(value, str) and value and not value.startswith("-") else None
 
 
-def base_ref(root, base=None):
-    """접기의 기준 브랜치. 원격 추적 참조를 먼저 쓰고(네트워크 조회 없음) 없으면 로컬 브랜치다. (이름, 커밋) 또는 (None, None).
+def _work_base(root):
+    """지금 브랜치의 작업 기록(state.md)에 적힌 기준 브랜치. 없으면 None."""
+    status, head = _git(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+    if status:
+        return None
+    try:
+        text = (work_dir(root, head.strip().replace("/", "-")) / "state.md").read_text(encoding="utf-8-sig", errors="replace")
+    except OSError:
+        return None
+    return state_header(text, ("base",)).get("base")
 
-    base를 주지 않으면 프로젝트 설정의 기준 브랜치, 원격 기본 브랜치, develop, main, master 순으로 찾는다.
+
+def base_ref(root, base=None):
+    """끝난 작업이 들어가는 기준 브랜치. 원격 추적 참조를 먼저 쓰고(네트워크 조회 없음) 없으면 로컬 브랜치다. (이름, 커밋) 또는 (None, None).
+
+    base를 주지 않으면 지금 작업의 기록, 프로젝트 설정, 원격 기본 브랜치, develop, main, master 순으로 찾는다.
     """
-    names = [base] if base else []
-    if not names:
-        configured = configured_base(root)
-        if configured:
-            names.append(configured)
+    def guesses():
+        yield _work_base(root)
+        yield configured_base(root)
         status, head = _git(root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-        if not status and "/" in head.strip():
-            names.append(head.strip().split("/", 1)[1])
-        names += ["develop", "main", "master"]
-    for name in names:
+        yield head.strip().split("/", 1)[1] if not status and "/" in head else None
+        yield from ("develop", "main", "master")
+
+    for name in filter(None, [base] if base else guesses()):
         for ref in ("refs/remotes/origin/" + name, "refs/heads/" + name):
             status, oid = _git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
             if not status and oid.strip():
@@ -930,19 +947,318 @@ def closing(root, base=None):
     return result
 
 
+# ---------------------------------------------------------------------------
+# 협업 조회: 기준 브랜치에 아직 들어가지 않은 다른 브랜치의 작업과, 같은 파일을 함께 고치는 브랜치를 알려 준다.
+# 이미 받아 온(fetch) 원격 추적 참조만 읽는다. 네트워크를 쓰지 않고 아무것도 고치지 않는다.
+
+# 한 번에 보여 주는 브랜치 수. 넘는 수는 omitted로 알린다.
+OVERVIEW_LIMIT = 20
+# 마지막 커밋이 이 날수 안인 브랜치만 본다. 지우지 않고 남은 옛 브랜치까지 읽으면 느리고, 멈춘 작업이 진행 중처럼 보인다.
+RECENT_DAYS = 30
+_OVERVIEW_KEYS = ("goal", "status", "work-id", "current-step")
+_TREE_PAIR = re.compile(r"[0-9a-f]{40,64} [0-9a-f]{40,64}\n")
+
+
+def _iso(seconds):
+    return datetime.fromtimestamp(seconds).astimezone().isoformat(timespec="seconds")
+
+
+def _object_ids(root, names):
+    """git 객체 이름("커밋:경로")마다 그 객체의 ID. 그 커밋에 파일이 없으면 None이다. git을 한 번만 부른다."""
+    names = [name for name in dict.fromkeys(names) if "\n" not in name]
+    status, answer = _git(root, "cat-file", "--batch-check=%(objectname)", data="".join(name + "\n" for name in names))
+    lines = answer.split("\n")[:-1]
+    if status or len(lines) != len(names):
+        raise ValueError("다른 브랜치를 기준 브랜치와 대조하지 못했습니다")
+    return {name: None if line.endswith(" missing") else line for name, line in zip(names, lines)}
+
+
+def _changes(root, pairs):
+    """(트리, 트리) 쌍마다 바뀐 경로와 바뀐 뒤 파일의 ID(지웠으면 None). git을 한 번만 부른다."""
+    pairs = list(dict.fromkeys(pairs))
+    status, output = _git(root, "diff-tree", "--stdin", "-r", "-z", "--raw", "--no-abbrev", "--no-renames",
+                          data="".join(f"{old} {new}\n" for old, new in pairs))
+    found, blob = [], None
+    for token in output.split("\0"):
+        # 쌍마다 "트리 트리" 줄이 먼저 나오고 ":모드 모드 ID ID 상태"와 경로가 번갈아 이어진다. 다른 곳이 없으면 그 줄만 나온다.
+        while match := _TREE_PAIR.match(token):
+            found.append({})
+            token = token[match.end():]
+        if token.startswith(":") and blob is None:
+            blob = token.split()[3]
+        elif blob is not None:
+            found[-1][token] = blob if blob.strip("0") else None
+            blob = None
+    if status or len(found) != len(pairs):
+        raise ValueError("다른 브랜치의 변경을 읽지 못했습니다")
+    return dict(zip(pairs, found))
+
+
+def _blob_texts(root, names):
+    """"커밋:경로" 이름마다 그 파일의 본문. 그 커밋에 파일이 없으면 결과에 넣지 않는다."""
+    status, output = _git_bytes(root, "cat-file", "--batch", data="".join(name + "\n" for name in names))
+    if status:
+        raise ValueError("다른 브랜치의 작업 기록을 읽지 못했습니다")
+    texts, position = {}, 0
+    for name in names:
+        end = output.index(b"\n", position)
+        header, position = output[position:end], end + 1
+        if header.endswith(b" missing"):
+            continue
+        size = int(header.rsplit(b" ", 1)[1])
+        texts[name] = output[position:position + size].decode("utf-8-sig", errors="replace")
+        position += size + 1
+    return texts
+
+
+def _position(root):
+    """(지금 브랜치 또는 None, 지금 커밋, 원격을 마지막으로 받아 온 시각 또는 None)."""
+    status, shown = _git(root, "rev-parse", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD")
+    if status:
+        raise ValueError("지금 브랜치를 확인하지 못했습니다")
+    common_dir, head, full_name = shown.splitlines()[:3]
+    # 워크트리마다 따로 남으므로 가장 최근 것을 쓴다. 받아 오다 실패하면 빈 파일이 남으므로 세지 않는다.
+    folder = Path(root) / common_dir
+    stamps = [file.stat() for file in (folder / "FETCH_HEAD", *folder.glob("worktrees/*/FETCH_HEAD")) if file.is_file()]
+    fetched = max((stamp.st_mtime for stamp in stamps if stamp.st_size), default=None)
+    return (full_name[len("refs/heads/"):] if full_name.startswith("refs/heads/") else None, head,
+            _iso(fetched) if fetched else None)
+
+
+def _unlanded(root, tips, settled):
+    """tips에서 settled에 닿기 전까지의 커밋: {커밋: (트리, 시각, 부모들)}. 닿은 커밋은 부모를 None으로 두고 함께 담는다."""
+    status, output = _git(root, "rev-list", "--stdin", "--boundary", "--format=%T %ct %P",
+                          data="".join(tip + "\n" for tip in tips) + "".join(f"^{tip}\n" for tip in settled))
+    if status:
+        raise ValueError("다른 브랜치의 이력을 읽지 못했습니다")
+    history, lines = {}, output.splitlines()
+    for header, line in zip(lines[::2], lines[1::2]):
+        commit, (tree, when, *parents) = header.split()[1], line.split()
+        history[commit.lstrip("-")] = (tree, int(when), None if commit.startswith("-") else parents)
+    return history
+
+
+def _open_works(root, oid, days):
+    """기준 브랜치(oid)에 아직 들어가지 않은 원격 브랜치의 작업. 최근에 커밋된 순서다. 브랜치 수와 관계없이 git을 다섯 번만 부른다.
+
+    works의 각 항목은 branch·ref·tip·author·updated와 아래를 갖는다. skipped는 바뀐 파일을 알 수 없는 브랜치, stale은 days일 넘게
+    멈춰 보지 않은 브랜치의 수다. main·develop처럼 오래 쓰는 브랜치에 들어간 것도 끝난 작업으로 본다.
+    - changed: 그 브랜치가 고친 경로. 다른 열린 브랜치 위에 쌓았으면(on) 그 위에서 고친 것만, 기준 브랜치와 내용이 같은 것은 빼고 센다
+    - merged: 머지로 그 브랜치에 들어간 다른 열린 브랜치. 이들은 따로 내지 않는다
+    - theirs·ours: 나와 갈라진 뒤 그쪽과 내 브랜치가 각각 커밋한 경로. 둘이 함께 가진 커밋은 겹침이 아니므로 뺀다
+    """
+    current, head, fetched = _position(root)
+    result = {"branch": current, "fetched": fetched, "works": [], "skipped": [], "stale": 0}
+    status, listing = _git(root, "for-each-ref", "--sort=-committerdate", "--no-merged", oid,
+                           "--format=%(objectname)%00%(refname)%00%(committerdate:unix)%00%(authorname)", "refs/remotes")
+    if status:
+        raise ValueError("원격 브랜치 목록을 읽지 못했습니다")
+    works, settled, own_refs = [], [oid], {}
+    for line in listing.splitlines():
+        tip, ref, updated, author = line.split("\0")
+        parts = ref.split("/", 3)
+        if len(parts) < 4 or parts[3] == "HEAD":
+            continue
+        if parts[3] in UNSHARED_WORKS:
+            settled.append(tip)
+        elif parts[3] == current:
+            own_refs[tip] = "/".join(parts[2:])
+        elif int(updated) < time.time() - days * 86400:
+            result["stale"] += 1
+        else:
+            works.append({"branch": parts[3], "ref": "/".join(parts[2:]), "tip": tip, "author": author,
+                          "updated": _iso(int(updated)), "on": None, "merged": []})
+    if not works:
+        return result
+
+    history = _unlanded(root, [*(work["tip"] for work in works), *own_refs, head], settled)
+
+    def walk(tip):
+        """(tip에서 내려가며 만나는 아직 들어가지 않은 커밋, 그 아래에서 처음 만난 들어간 커밋)"""
+        opened, met, waiting = set(), set(), [tip]
+        while waiting:
+            commit = waiting.pop()
+            if commit in opened or commit not in history:
+                continue
+            parents = history[commit][2]
+            if parents is None:
+                met.add(commit)
+            else:
+                opened.add(commit)
+                waiting += parents
+        return opened, met
+
+    def newest(commits):
+        return max(commits, key=lambda commit: history[commit][1])
+
+    def main_line(tip):
+        """머지로 들어온 것을 뺀, 그 브랜치에서 이어 온 커밋(첫 부모만 따라간다)"""
+        line = set()
+        while tip in history and history[tip][2] is not None:
+            line.add(tip)
+            tip = next(iter(history[tip][2]), None)
+        return line
+
+    for work in works:
+        work["opened"], work["met"] = walk(work["tip"])
+        work["line"] = main_line(work["tip"])
+    works = [work for work in works if work["opened"]]
+    result["skipped"] = [{"ref": work["ref"], "reason": "기준 브랜치와 이어진 이력이 없어 바뀐 파일을 알 수 없습니다"}
+                         for work in works if not work["met"]]
+    works = [work for work in works if work["met"]]
+
+    # 머지로 다른 열린 브랜치에 들어간 브랜치는 받아들인 쪽에 묶는다. 후보가 여럿이면 가장 많이 받아들인 쪽이다.
+    def holds(other, work):
+        return work["tip"] in other["opened"] and work["tip"] not in other["line"]
+
+    taken = {work["ref"]: sum(holds(work, other) for other in works) for work in works}
+    holder = {}
+    for work in works:
+        holders = [other for other in works if holds(other, work)]
+        if holders:
+            holder[work["ref"]] = max(holders, key=lambda other: (taken[other["ref"]], -len(other["opened"])))
+    for work in works:
+        if work["ref"] in holder:
+            top = holder[work["ref"]]
+            while top["ref"] in holder:
+                top = holder[top["ref"]]
+            top["merged"].append(work["ref"])
+    works = [work for work in works if work["ref"] not in holder]
+    if not works:
+        return result
+
+    mine, my_met = walk(head)
+    pairs = {}
+    for work in works:
+        below = {other["tip"]: other["ref"] for other in works if other["tip"] in work["opened"]} | {
+            tip: ref for tip, ref in own_refs.items() if tip in work["opened"]}
+        below.pop(work["tip"], None)
+        start = newest(below or work["met"])
+        work["on"] = below.get(start)
+        shared = work["opened"] & mine
+        fork = newest(shared) if shared else None
+        tree = history[work["tip"]][0]
+        pairs[work["ref"]] = ((history[start][0], tree), (history[fork or start][0], tree),
+                              (history[fork or newest(my_met)][0], history[head][0]) if mine and (fork or my_met) else None)
+    changes = _changes(root, [pair for three in pairs.values() for pair in three if pair])
+
+    # 스쿼시로 들어간 작업은 커밋으로는 알 수 없으므로 내용과 기록으로 가린다.
+    def own_records(work):
+        slug = work["branch"].replace("/", "-")
+        return [(f"{name}/{DONE}/{slug}.md", f"{name}/{slug}/state.md") for name in (NAME, LEGACY)]
+
+    asked = []
+    for work in works:
+        own = [path for pair in own_records(work) for path in pair]
+        asked += [f"{base}:{path}" for base in settled for path in (*changes[pairs[work["ref"]][0]], *own)]
+        asked += [f"{work['tip']}:{path}" for path in own]
+    ids = _object_ids(root, asked)
+    record_names = names(root)
+    for work in works:
+        whole, theirs, ours = pairs[work["ref"]]
+
+        def settled_already(path, blob):
+            there = [ids.get(f"{base}:{path}") for base in settled]
+            return blob in there if blob else not any(there)
+
+        work["changed"] = {path for path, blob in changes[whole].items() if not settled_already(path, blob)}
+        work["theirs"] = work["changed"] & changes[theirs].keys()
+        work["ours"] = set(changes[ours]) if ours else set()
+        # 작업 기록이 기준 브랜치에 그대로 있으면 그 뒤 코드가 달라졌어도 들어간 작업이다. 접힌 기록이 있으면 코드 차이가 없을 때만 그렇게 본다.
+        # 착수만 하고 아직 코드가 없는 브랜치는 어느 쪽도 아니므로 남는다.
+        landed = any(ids[f"{base}:{state}"] and ids[f"{base}:{state}"] == ids[f"{work['tip']}:{state}"]
+                     for base in settled for _, state in own_records(work))
+        folded = any(ids[f"{base}:{done}"] for base in settled for done, _ in own_records(work))
+        if work["changed"] and not landed and (not folded or any(not is_record(path, record_names) for path in work["changed"])):
+            result["works"].append(work)
+    return result
+
+
+def overview(root, base=None, paths=(), days=RECENT_DAYS, limit=OVERVIEW_LIMIT):
+    """기준 브랜치에 아직 들어가지 않은 원격 브랜치마다 작업 기록의 요점과, 나와 함께 고치는 파일(overlap)을 모은다.
+
+    paths는 앞으로 고칠 파일이나 폴더다. 지금 브랜치에서 이미 고친 파일과 합쳐 겹침을 본다.
+    기록 폴더의 파일은 겹침으로 세지 않는다. 작업 기록이 없는 브랜치도 바뀐 파일은 알려 준다.
+    fetched는 원격을 마지막으로 받아 온 시각이다. 그 뒤에 올라온 것과 아직 올리지 않은 작업은 보이지 않는다.
+    """
+    root = Path(root).resolve()
+    name, oid = base_ref(root, base)
+    result = {"base": name, "branch": None, "fetched": None, "works": [], "omitted": 0, "days": days, "stale": 0, "skipped": []}
+    if oid is None:
+        result["note"] = "기준 브랜치를 찾지 못했습니다"
+        return result
+    found = _open_works(root, oid, days)
+    works = found.pop("works")
+    result.update(found)
+    if not works:
+        return result
+    record_names = names(root)
+    planned = [path.replace("\\", "/").removeprefix("./").rstrip("/") for path in paths]
+    status, pending = _git(root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", ".",
+                           *exclude_pathspecs(root))
+    if status:
+        raise ValueError("지금 브랜치에서 고친 파일을 읽지 못했습니다")
+    uncommitted = {entry[3:] for entry in pending.split("\0") if entry} | set(planned)
+    for work in works:
+        work["overlap"] = sorted(path for path in work["theirs"] if not is_record(path, record_names) and (
+            path in uncommitted or path in work["ours"] or any(path.startswith(folder + "/") for folder in planned)))
+    # 함께 고치는 파일이 있는 브랜치가 먼저다. 그 안에서는 최근에 커밋된 순서가 그대로 남는다.
+    works.sort(key=lambda work: not work["overlap"])
+    gathering = max(works, key=lambda work: len(work["merged"]))
+    if len(gathering["merged"]) > 1:
+        result["note"] = (f"{gathering['ref']}에 다른 브랜치 {len(gathering['merged'])}개가 머지돼 있습니다. "
+                          f"이 브랜치가 실제 기준 브랜치면 --base {gathering['branch']}로 다시 조회하세요")
+    result["omitted"] = max(0, len(works) - limit)
+    works = works[:limit]
+
+    def candidates(work):
+        slug = work["branch"].replace("/", "-")
+        return [(f"{work['tip']}:{folder}/{slug}/state.md", f"{folder}/{slug}/state.md") for folder in (NAME, LEGACY)]
+
+    texts = _blob_texts(root, [asked for work in works for asked, _ in candidates(work)])
+    for work in works:
+        record, fields = next(((path, state_header(texts[asked], _OVERVIEW_KEYS)) for asked, path in candidates(work)
+                               if _PIPELINE.search(texts.get(asked, ""))), (None, {}))
+        # 그 브랜치가 dev/에 기록을 두기 시작했으면, 내 쪽에 아직 dev/가 없어도 그 폴더를 기록으로 본다.
+        folders = {*record_names, record.split("/", 1)[0]} if record else record_names
+        result["works"].append({
+            "branch": work["branch"], "ref": work["ref"], "record": record,
+            **{key: fields.get(key) for key in _OVERVIEW_KEYS}, "author": work["author"], "updated": work["updated"],
+            "on": work["on"], "merged": work["merged"],
+            "files": sum(not is_record(path, folders) for path in work["changed"]), "overlap": work["overlap"]})
+    return result
+
+
+def overlapping(root, paths, base=None):
+    """paths를 함께 고치고 있는 다른 원격 브랜치. 커밋할 때 알리는 용도다."""
+    root = Path(root).resolve()
+    record_names = names(root)
+    mine = {path for path in paths if not is_record(path, record_names)}
+    _, oid = base_ref(root, base) if mine else (None, None)
+    if oid is None:
+        return []
+    return [{"ref": work["ref"], "author": work["author"], "updated": work["updated"], "files": sorted(mine & work["theirs"])}
+            for work in _open_works(root, oid, RECENT_DAYS)["works"] if mine & work["theirs"]]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for name, text in (("fold", "끝난 작업 폴더를 done/{작업}.md로 접는다. --apply가 없으면 대상만 보여 준다"),
                        ("closing", "지금 작업에서 마무리가 덜 된 기록(인계 요약·계획표 행·원장·결정)을 알려 준다"),
                        ("tidy-plan", "예전 형식의 작업 계획표를 지금 형식으로 정리한다. --apply가 없으면 바뀔 내용만 보여 준다"),
+                       ("overview", "다른 브랜치에서 진행 중인 작업과, 내가 고치는 파일을 함께 고치는 브랜치를 알려 준다"),
                        ("setup", "dev/ 기록 폴더의 README와 공유 규칙을 갖춘다")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--project-root", required=True, type=Path)
-    for name in ("fold", "closing"):
-        commands.choices[name].add_argument("--base", help="기준 브랜치 (기본: 프로젝트 설정, 원격 기본 브랜치, develop, main, master 순)")
+    for name in ("fold", "closing", "overview"):
+        commands.choices[name].add_argument("--base", help="기준 브랜치 (기본: 지금 작업 기록의 base, 프로젝트 설정, 원격 기본 브랜치, develop, main, master 순)")
     commands.choices["fold"].add_argument("--apply", action="store_true", help="실제로 접고 폴더를 지운다")
     commands.choices["tidy-plan"].add_argument("--apply", action="store_true", help="계획표와 보관 파일을 실제로 고친다")
+    commands.choices["overview"].add_argument("--path", action="append", default=[],
+                                              help="앞으로 고칠 파일이나 폴더(프로젝트 상대경로). 여러 번 쓸 수 있다")
+    commands.choices["overview"].add_argument("--days", type=int, default=RECENT_DAYS,
+                                              help=f"마지막 커밋이 이 날수 안인 브랜치만 본다 (기본 {RECENT_DAYS})")
     args = parser.parse_args()
     try:
         root = args.project_root.resolve(strict=True)
@@ -952,6 +1268,8 @@ def main():
             result = closing(root, args.base)
         elif args.command == "tidy-plan":
             result = tidy_plan(root, args.apply)
+        elif args.command == "overview":
+            result = overview(root, args.base, args.path, args.days)
         else:
             result = {"changed": setup(root)}
     except (OSError, ValueError) as error:

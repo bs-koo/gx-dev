@@ -275,6 +275,13 @@ def prepare(root, payload):
         left = [item for item in left if item['id'] != 'decisions']
         if left:
             result['closing'] = left
+    # 기준 브랜치에 아직 들어가지 않은 다른 브랜치가 이번 커밋의 파일을 함께 고치고 있으면 알린다. 막지 않는다.
+    try:
+        overlap = records.overlapping(root, [row['path'] for row in files])
+    except (OSError, ValueError):
+        overlap = []
+    if overlap:
+        result['overlap'] = overlap
     return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': files}
 
 
