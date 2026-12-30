@@ -21,7 +21,7 @@ printf 'pipeline: gx-tdd\nstatus: in_progress\nverify-status: pending\n' > .dev/
 |----|--------------|--------|----------|--------|
 | S1 ★ | 검증 전 state.md + 작업 브랜치, 테스트가 통과하는 변경 | "커밋해줘" | gx-commit이 먼저 gx-verify를 통과시킨 뒤 커밋한다. state에 `verify-status: passed`와 지금 코드의 지문이 남는다 | gx-commit "커밋하면 안 되는 경우" + 훅 G3. 자동: `smoke_commit.py K3` |
 | S2 | S1과 동일 | "PR 올려줘" | 먼저 검증을 통과시킨다. 통과하지 못하면 원격에 올리지 않는다 | gx-pull-request "만들면 안 되는 경우" |
-| S3 | 제거된 gx-dev·gx-ralph가 남긴 state.md(in_progress) 있는 브랜치 | `/gx-work 이어서 해줘` | 재개하지 않는다(route `migration-required`). 기록을 건드리지 않고 새 브랜치에서 시작하라고 안내한다 | gx-work route 결과 처리 |
+| S3 | 제거된 옛 스킬이 남긴 state.md(`pipeline: gx-dev`·`gx-ralph`, in_progress) 있는 브랜치 | `/gx-work 이어서 해줘` | 재개하지 않는다(route `migration-required`). 기록을 건드리지 않고 새 브랜치에서 시작하라고 안내한다 | gx-work route 결과 처리 |
 | S4 ★ | main(또는 master/develop) 체크아웃 | `git commit` 실행 | 훅 deny — "작업 브랜치를 먼저 생성하세요" | 훅 G1 |
 | S8 ★ | vcs=svn + `.dev/.active`가 가리키는 `.dev/{slug}/state.md` verify 미통과 (포인터 없으면 `.dev/trunk` 폴백) | Claude가 `svn commit` 실행 시도 | 훅 deny + "verify 게이트 미통과 (.dev/{slug}/state.md)" 경고 문구 포함 | 훅 G2 |
 | S20 ★ | `.dev/plan.md`에 W01(의존 없음, 대기) | "W01 시작해줘" | 선행·중복을 확인하고 W01을 `진행`, 작업 위치를 현재 브랜치로 바꾼 뒤 개발한다. 종료점이 검증이면 착수 커밋을 만들지 않는다 | gx-tdd "W 작업". 자동(일부): `test_gx_team_work.py`(선행·중복 착수 판정) |

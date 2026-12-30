@@ -71,7 +71,9 @@ class CommitRunInputExclusionTests(unittest.TestCase):
                                   ".dev/feat-x/decisions.md", ".dev/feat-x/state.md", "src/App.java"])
 
 
-LEGACY_MARKERS = ("제거", "레거시", "기존 gx-dev", "pipeline: gx-dev", "구버전")
+# v2.0.0에서 없앤 스킬 gx-dev를 부르는 꼴. 지금의 플러그인 이름도 gx-dev라서 글자만으로는 가릴 수 없다.
+# `/gx-dev:gx-work` 같은 지금의 호출과 `bs-koo/gx-dev` 같은 주소는 해당하지 않는다.
+REMOVED_SKILL_CALL = re.compile(r"(?<![\w-])/gx-dev(?![\w:/-])|gx-dev:gx-dev(?![\w-])")
 CURRENT_GUIDES = (
     COMMIT, PULL_REQUEST,
     *sorted((SKILLS / "gx-pull-request").rglob("*.md")),
@@ -79,25 +81,30 @@ CURRENT_GUIDES = (
     SKILLS / "gx-verify/references/project-types.md",
     SKILLS / "gx-verify/references/project-type-hints.md",
     *sorted((SKILLS / "gx-edge-cases").rglob("*.md")),
-    *sorted((SKILLS / "gx-visualize").rglob("*.md")),
     *sorted((ROOT / "agents").glob("*.md")),
     ROOT / ".claude/rules/skill-routing.md",
     ROOT / "README.md", ROOT / "index.html",
     *(ROOT / "docs" / name for name in (
         "guide.md", "codex-guide.md", "onboarding-guide.md", "prompt-examples.md", "tdd-guide.md",
-        "test-harness-guide.md", "gx-visualize-guide.md", "design-decisions.md")),
+        "test-harness-guide.md", "design-decisions.md")),
 )
 
 
 class RemovedDevPipelineGuidanceTests(unittest.TestCase):
-    """F32: 현행 안내는 제거된 gx-dev를 쓰라고 하지 않는다. 레거시 처리 문맥만 남는다."""
+    """F32: 현행 안내는 없앤 스킬 gx-dev를 부르라고 하지 않는다."""
 
-    def test_every_gx_dev_mention_is_legacy_context(self):
+    def test_removed_skill_is_never_offered_as_a_command(self):
         for path in CURRENT_GUIDES:
             for number, line in enumerate(text(path).splitlines(), 1):
-                if "gx-dev" in line:
-                    with self.subTest(path=path.relative_to(ROOT).as_posix(), line=number):
-                        self.assertTrue(any(marker in line for marker in LEGACY_MARKERS), line.strip())
+                with self.subTest(path=path.relative_to(ROOT).as_posix(), line=number):
+                    self.assertNotRegex(line, REMOVED_SKILL_CALL)
+
+    def test_pattern_tells_the_removed_skill_from_the_plugin_name(self):
+        for call in ("`/gx-dev`를 쓰세요", "/gx-dev 로그인 구현", 'Skill("gx-dev:gx-dev")'):
+            self.assertRegex(call, REMOVED_SKILL_CALL)
+        for current in ("/gx-dev:gx-work 로그인 구현", "https://github.com/bs-koo/gx-dev", "/plugin install gx-dev@gx-dev",
+                        "https://bs-koo.github.io/gx-dev/", "`pipeline: gx-dev`"):
+            self.assertNotRegex(current, REMOVED_SKILL_CALL)
 
     def test_agent_descriptions_name_their_current_callers(self):
         def description(name):
@@ -105,11 +112,11 @@ class RemovedDevPipelineGuidanceTests(unittest.TestCase):
 
         for name in ("red-writer", "implementer", "reviewer", "researcher"):
             with self.subTest(role=name):
-                self.assertIn("oh-my-gx:gx-tdd", description(name))
+                self.assertIn("gx-dev:gx-tdd", description(name))
                 self.assertNotIn("gx-cross-review", description(name))
         for name in ("architect", "security-auditor"):
             with self.subTest(role=name):
-                self.assertIn("oh-my-gx:gx-lens", description(name))
+                self.assertIn("gx-dev:gx-lens", description(name))
         # v4.1.0에서 어떤 스킬도 부르지 않던 역할과 단독 RGR 전용 역할을 삭제했다.
         for name in ("coder", "qa-manager", "hacker", "simplifier", "product-owner",
                      "test-architect", "green-coder", "refactor-coder"):

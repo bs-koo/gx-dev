@@ -42,7 +42,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 - `gh`가 없거나 로그인돼 있지 않다(`gh auth status`). 사용자가 직접 `gh auth login`을 하도록 안내한다.
 - `origin`이 없거나 GitHub/GitHub Enterprise 저장소를 가리키지 않는다. detached HEAD다. 현재 브랜치가 대상 브랜치와 같다. 대상 브랜치보다 앞선 커밋이 없다.
-- **검증 전인 gx-tdd 작업**: 커밋이 확정된 뒤 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target head`가 `required`이면 `Skill("oh-my-gx:gx-verify", args="--target head")`를 통과시킨다. 미커밋 수정에서 얻은 결과는 커밋의 증거가 될 수 없다. 사용자가 검증 없이 올리라고 분명히 말했을 때만(Claude Code) 진행하고 Checklist에 `- [ ] 검증 미통과`를 넣는다. Codex는 중단한다.
+- **검증 전인 gx-tdd 작업**: 커밋이 확정된 뒤 [검증 대상 도우미](../gx-verify/references/targets.md)의 `check --target head`가 `required`이면 `Skill("gx-dev:gx-verify", args="--target head")`를 통과시킨다. 미커밋 수정에서 얻은 결과는 커밋의 증거가 될 수 없다. 사용자가 검증 없이 올리라고 분명히 말했을 때만(Claude Code) 진행하고 Checklist에 `- [ ] 검증 미통과`를 넣는다. Codex는 중단한다.
 - `ralph.lock` 또는 진행 중인 `pipeline: gx-ralph`·`flags: --ralph`, 예전 범위 종료 기록(`scope-status: closed`, `current-step: 범위 종료 확인`)이 있다.
 - `check --target head`가 `commit-mismatch`이면 준비한 범위 밖의 내용(저장소 커밋 훅이 고친 파일 등)이 이미 커밋 이력에 있다. 해당 커밋과 스냅샷을 사용자에게 알리고 push·PR을 중단한다. 사용자가 그 커밋 내용을 확인하고 유지하기로 하면 결과의 `unverifiedCommits`에 적힌 `marker` 파일을 지운 뒤 `--target head`로 다시 검증한다.
 
@@ -62,7 +62,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 ## 미커밋 변경
 
-- 사용자가 커밋과 PR을 함께 요청했으면 먼저 `Skill("oh-my-gx:gx-commit")`을 하고, 성공한 뒤에 계속한다.
+- 사용자가 커밋과 PR을 함께 요청했으면 먼저 `Skill("gx-dev:gx-commit")`을 하고, 성공한 뒤에 계속한다.
 - PR만 요청했는데 미커밋 변경이 있으면, 이번 PR에 들어가지 않는다고 알리고 커밋된 내용으로 진행한다. 커밋이 하나도 없으면 먼저 커밋하라고 안내하고 끝낸다.
 
 ## 제목과 본문
@@ -88,7 +88,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 ```
 
 - Checklist는 변경에 맞게 고친다. 테스트가 없는 변경이면 테스트 항목을 빼고, DB 변경이나 설정 변경이 있으면 그 항목을 넣는다.
-- gx-tdd 작업이면 state.md의 메모에서 확인한 것, 확인하지 못한 것, 기존 실패 테스트를 가져와 Checklist 위에 `## Audit Summary`로 적는다. 확인하지 못한 것을 빼지 않는다.
+- gx-tdd 작업이면 `handoff.md`와 state.md의 메모에서 확인한 것, 확인하지 못한 것, 기존 실패 테스트를 가져와 Checklist 위에 `## Audit Summary`로 적는다. 확인하지 못한 것을 빼지 않는다.
 - 업무 규칙이 바뀌면 Summary와 Audit Summary에 변경된 규칙·적용 범위, decisions/context의 근거 위치, 인수 확인 결과와 미확인 항목을 적는다. 규칙 변경이 없으면 이 항목을 생략한다.
 - `Co-Authored-By` 같은 꼬리표는 붙이지 않는다.
 

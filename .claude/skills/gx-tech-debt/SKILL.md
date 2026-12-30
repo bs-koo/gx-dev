@@ -44,7 +44,7 @@ allowed-tools:
 Codex에서는 먼저 `Read("../gx-work/references/codex-runtime.md")`로 공통 실행 규약을 읽고, 이 스킬의 절차·게이트를 유지한다. 상대경로는 이 SKILL.md 위치 기준이다.
 Codex on Windows: read this SKILL.md and referenced files as UTF-8; use `Get-Content -Encoding UTF8`.
 
-- 질문: 두 하네스 모두 질문 도구(Claude `AskUserQuestion`, Codex `request_user_input` 계열)를 쓰지 않고 대화로 묻고 실제 답을 기다린다. Claude Code의 결정 기록 훅이 질문 도구의 답을 `.dev/{브랜치}/decisions.md`에 남기기 때문이다. 이 스킬은 읽기 전용이므로 질문 기록 helper·pending 파일을 만들지 않고 질문과 답을 대화 안에서만 유지한다. **답을 받기 전에 다음 단계로 넘어가지 않는다.**
+- 질문: 두 하네스 모두 질문 도구(Claude `AskUserQuestion`, Codex `request_user_input` 계열)를 쓰지 않고 대화로 묻고 실제 답을 기다린다. Claude Code의 결정 기록 훅이 질문 도구의 답을 작업 기록 폴더의 `decisions.md`에 남기기 때문이다. 이 스킬은 읽기 전용이므로 질문 기록 helper·pending 파일을 만들지 않고 질문과 답을 대화 안에서만 유지한다. **답을 받기 전에 다음 단계로 넘어가지 않는다.**
 - `Task(subagent_type="Explore")` → `spawn_agent`의 읽기 전용 탐색 에이전트. 대응 타입이 없으면 디스패치를 접고 오케스트레이터가 `Grep`·`Read`로 직접 탐색한다 — 탐색 범위와 보고 항목은 그대로 유지한다.
 
 도구 이름이 다르다는 이유로 게이트를 건너뛰지 않는다. 확인·검증 단계는 하네스와 무관하게 유지한다.

@@ -170,7 +170,7 @@ class F9UpdateNoticeTests(unittest.TestCase):
     def install(self, name, version):
         path = self.cache / name / ".claude-plugin/plugin.json"
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps({"name": "oh-my-gx", "version": version}), encoding="utf-8")
+        path.write_text(json.dumps({"name": "gx-dev", "version": version}), encoding="utf-8")
         return path.parents[1]
 
     def test_newer_sibling_version_is_announced(self):
@@ -187,7 +187,7 @@ class F9UpdateNoticeTests(unittest.TestCase):
         self.assertEqual(work.update_notices(self.install("3.1.0", "3.1.0")), [])
         self.install("3.0.9", "3.0.9")
         self.assertEqual(work.update_notices(self.cache / "3.1.0"), [])
-        checkout = self.install("oh-my-gx", "3.1.0")
+        checkout = self.install("gx-dev", "3.1.0")
         self.install("3.2.0", "3.2.0")
         self.assertEqual(work.update_notices(checkout), [])
         self.assertEqual(work.update_notices(self.cache / "missing"), [])

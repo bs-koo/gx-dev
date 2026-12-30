@@ -1,17 +1,20 @@
 {
-  "name": "oh-my-gx",
+  "name": "gx-dev",
   "owner": {
     "name": "bs-koo"
   },
   "metadata": {
-    "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다."
+    "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v5.0.0에서 이름을 oh-my-gx에서 gx-dev로 바꾸고 작업 기록을 dev/ 폴더로 정리했습니다."
+  },
+  "renames": {
+    "oh-my-gx": "gx-dev"
   },
   "plugins": [
     {
-      "name": "oh-my-gx",
+      "name": "gx-dev",
       "source": "./",
-      "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v4.0.0에서 개발 스킬을 진행 순서 대신 목표·제약·완료 기준으로 다시 썼습니다.",
-      "version": "4.3.0"
+      "description": "프로젝트 지식 관리와 TDD 개발·실행 검증·PR을 지원합니다. v5.0.0에서 이름을 oh-my-gx에서 gx-dev로 바꾸고 작업 기록을 dev/ 폴더로 정리했습니다.",
+      "version": "5.0.0"
     }
   ]
 }

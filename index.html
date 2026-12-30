@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>oh-my-gx — 프로젝트 이해부터 개발·검증·PR까지</title>
+  <title>gx-dev — 프로젝트 이해부터 개발·검증·PR까지</title>
   <meta name="description" content="프로젝트 지식 관리, 요구사항 정의, 설계·구현·리뷰·검증, 구현 후 엣지케이스 조사와 PR 생성을 지원하는 개발 워크플로.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -729,9 +729,9 @@
 <!-- ===================== TOP NAV ===================== -->
 <header class="topnav">
   <div class="topnav-inner">
-    <a href="#top" class="brand" aria-label="oh-my-gx 홈">
+    <a href="#top" class="brand" aria-label="gx-dev 홈">
       <svg class="spike" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.6 7.3 5.3-5.2-3.4 6.6 7.1-1.7-6.4 3.5 6.4 3.5-7.1-1.7 3.4 6.6-5.3-5.2L12 22.5l-1.6-7.3-5.3 5.2 3.4-6.6L1.4 15.5l6.4-3.5L1.4 8.5l7.1 1.7-3.4-6.6 5.3 5.2z"/></svg>
-      oh-my-gx
+      gx-dev
     </a>
     <nav class="navlinks" aria-label="주요 메뉴">
       <a href="#usage">사용법</a>
@@ -742,7 +742,7 @@
       <a href="#safeguards">안전장치</a>
       <a href="#harness">하네스</a>
       <a href="#faq">FAQ</a>
-      <a href="https://github.com/bs-koo/oh-my-gx" class="nav-cta">GitHub</a>
+      <a href="https://github.com/bs-koo/gx-dev" class="nav-cta">GitHub</a>
     </nav>
   </div>
 </header>
@@ -762,11 +762,11 @@
       </div>
       <p class="hero-footnote">총괄 진입점 1개 + 전문 스킬 11개 · 개별 호출도 지원</p>
     </div>
-    <div class="orchestrator" aria-label="oh-my-gx의 프로젝트 이해, 개발, 품질 확인과 결과 공유를 지원하는 전문 스킬">
-      <p class="diagram-caption">oh-my-gx가 지원하는 개발 업무</p>
+    <div class="orchestrator" aria-label="gx-dev의 프로젝트 이해, 개발, 품질 확인과 결과 공유를 지원하는 전문 스킬">
+      <p class="diagram-caption">gx-dev가 지원하는 개발 업무</p>
       <div class="request-quote">프로젝트의 지식과 규칙을 바탕으로</div>
       <div class="connector" aria-hidden="true">↓</div>
-      <div class="work-hub"><span class="hub-label">개발 워크플로</span><strong>oh-my-gx</strong><p>프로젝트 이해 → 설계·구현 → 품질 확인 → 결과 공유</p></div>
+      <div class="work-hub"><span class="hub-label">개발 워크플로</span><strong>gx-dev</strong><p>프로젝트 이해 → 설계·구현 → 품질 확인 → 결과 공유</p></div>
       <div class="connector" aria-hidden="true">↓ 업무별 전문 스킬</div>
       <div class="skill-branches">
         <div><code>gx-context</code><span>도메인·요구사항</span></div>
@@ -803,7 +803,6 @@
       <div class="usage-row"><span class="usage-say">"구현이 끝났어. 빠진 엣지케이스를 조사해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-edge-cases</span></div>
       <div class="usage-row"><span class="usage-say">"문장을 자연스럽게 교정해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-humanizer</span></div>
       <div class="usage-row"><span class="usage-say">"기술 부채의 우선순위를 분석해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-tech-debt</span></div>
-      <div class="usage-row"><span class="usage-say">"요구사항과 변경 영향을 시각화해줘"</span><span class="usage-arrow">→</span><span class="usage-skill">gx-visualize</span></div>
     </div>
     </details>
   </div>
@@ -847,7 +846,7 @@
     <div class="section-head">
       <p class="eyebrow">스킬 상세</p>
       <h2 class="display-lg">개발 업무별 전문 스킬</h2>
-      <p>문서·분석, 개발·검증, 결과 정리와 공유를 담당하는 12개 전문 스킬을 제공합니다. <code>gx-work</code>로 필요한 스킬을 연결하거나 개별 스킬을 직접 호출할 수 있습니다.</p>
+      <p>문서·분석, 개발·검증, 결과 정리와 공유를 담당하는 11개 전문 스킬을 제공합니다. <code>gx-work</code>로 필요한 스킬을 연결하거나 개별 스킬을 직접 호출할 수 있습니다.</p>
     </div>
 
     <!-- context -->
@@ -969,7 +968,7 @@
         <span class="card-icon">◆</span>
         <h3>gx-edge-cases · 구현 후 엣지케이스 조사</h3>
         <p>구현 후 필요할 때 별도로 요청하는 읽기 전용 조사입니다. 변경 코드의 호출 경로와 기존 테스트를 대조해 발생 조건, 코드 근거와 회귀 테스트 제안을 보고합니다.</p>
-        <p>Claude Code에서는 <code>/oh-my-gx:gx-edge-cases --base main</code>으로 직접 호출하거나 <code>gx-work</code>에 엣지케이스 조사를 요청하세요.</p>
+        <p>Claude Code에서는 <code>/gx-dev:gx-edge-cases --base main</code>으로 직접 호출하거나 <code>gx-work</code>에 엣지케이스 조사를 요청하세요.</p>
       </div>
       <div class="card">
         <span class="card-icon">◆</span>
@@ -1004,35 +1003,6 @@
 <span class="ln"><span class="c-str">  "요구사항과 구현 계획을 정리하고</span></span>
 <span class="ln"><span class="c-str">   TDD 구현과 검증으로 연결합니다."</span></span>
 <span class="ln"><span class="c-dim">  교정 — 수행 대상과 작업을 구체화</span></span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- visualize feature -->
-    <div class="feature" style="margin-top:72px; margin-bottom:0;">
-      <div class="feature-text">
-        <span class="badge badge-coral">요구사항과 구조 시각화</span>
-        <h3 class="display-sm">gx-visualize · 구조·흐름 시각화</h3>
-        <p>요구사항·진행 상태·변경 영향·서비스 구조를 근거와 연결된 한국어 HTML로 시각화합니다. 작업 산출물과 코드 위치를 함께 확인할 때 사용합니다.</p>
-        <ul class="feature-list">
-          <li><strong>trace · progress</strong> — 요구사항 연결과 작업 진행·검증 상태</li>
-          <li><strong>impact · service</strong> — 변경 영향과 화면·API·서비스·데이터의 연결</li>
-          <li><strong>코드 근거</strong> — 구조도에 관련 <code>file:line</code> 위치 표시</li>
-          <li><strong>출력 경로</strong> — 작업별 결과는 <code>.dev/{branch-slug}/visual/</code>, 도메인 구조는 <code>.dev/architecture/</code></li>
-          <li><strong>분석 범위</strong> — 작업 산출물과 코드의 정적 근거를 사용하며 운영 인프라 탐색은 제외</li>
-        </ul>
-        <p><a href="https://github.com/bs-koo/oh-my-gx/blob/main/docs/gx-visualize-guide.md">시각화 사용 가이드</a>에서 뷰별 출력과 검증 기준을 확인하세요.</p>
-      </div>
-      <div class="feature-art">
-        <div class="code-window" role="img" aria-label="gx-visualize 한국어 출력 흐름 예시">
-          <div class="code-chrome"><span class="code-dot r"></span><span class="code-dot y"></span><span class="code-dot g"></span><span class="code-title">gx-visualize impact</span></div>
-          <div class="code-body">
-<span class="ln"><span class="c-cmd">&gt;</span> 변경 영향도를 시각화해줘</span>
-<span class="ln">  <span class="c-str">→ impact.json</span> <span class="c-dim">구조와 근거</span></span>
-<span class="ln">  <span class="c-str">→ impact.html</span> <span class="c-dim">한국어 시각화</span></span>
-<span class="ln">  <span class="c-str">→ impact.receipt.json</span></span>
-<span class="ln">    <span class="c-dim">출력 검증 결과</span></span>
           </div>
         </div>
       </div>
@@ -1121,15 +1091,15 @@
     <div class="section-head">
       <p class="eyebrow">Codex 사용법</p>
       <h2 class="display-lg">설치하고, 채팅으로 요청하세요</h2>
-      <p>설치 패키지는 <code>oh-my-gx</code>입니다. 마켓플레이스에서 설치하고, 작업할 프로젝트의 새 세션에서 스킬과 훅 상태를 확인하세요. 아래는 PowerShell 기준 설치 예시입니다.</p>
+      <p>설치 패키지는 <code>gx-dev</code>입니다. 마켓플레이스에서 설치하고, 작업할 프로젝트의 새 세션에서 스킬과 훅 상태를 확인하세요. 아래는 PowerShell 기준 설치 예시입니다.</p>
     </div>
     <div class="grid grid-2">
       <div class="card">
         <h3>1. PowerShell에서 설치</h3>
         <p>Codex 로그인, Git, Python 3.10 이상과 Git Bash를 준비합니다. 처음 설치할 때 아래 두 명령을 실행하세요.</p>
-        <div class="code-window"><pre class="code-body"><code>codex.cmd plugin marketplace add bs-koo/oh-my-gx
-codex.cmd plugin add oh-my-gx@oh-my-gx</code></pre></div>
-        <p>Bash에서는 <code>codex.cmd</code> 대신 <code>codex</code>를 사용합니다. <a href="https://github.com/bs-koo/oh-my-gx/releases/latest">최신 릴리스 노트</a>에서 배포 변경사항을 확인할 수 있습니다.</p>
+        <div class="code-window"><pre class="code-body"><code>codex.cmd plugin marketplace add bs-koo/gx-dev
+codex.cmd plugin add gx-dev@gx-dev</code></pre></div>
+        <p>Bash에서는 <code>codex.cmd</code> 대신 <code>codex</code>를 사용합니다. <a href="https://github.com/bs-koo/gx-dev/releases/latest">최신 릴리스 노트</a>에서 배포 변경사항을 확인할 수 있습니다.</p>
       </div>
       <div class="card">
         <h3>2. 프로젝트에서 Codex 실행</h3>
@@ -1142,13 +1112,13 @@ codex.cmd</code></pre></div>
     <div class="card" style="margin-top:20px">
       <h3>3. 채팅에서 목표와 범위 요청</h3>
       <p>아래는 Codex 채팅에 입력할 요청 예시입니다. 필요한 스킬 이름을 명시하고, 중요한 미정 사항에 대한 질문이 나오면 답변하세요.</p>
-      <div class="code-window"><pre class="code-body"><code>oh-my-gx:gx-work로 이 프로젝트 구조를 파악해줘.
-oh-my-gx:gx-work로 로그인 입력 검증의 계획만 세워줘.
-oh-my-gx:gx-work로 이 계획대로 구현하고 검증해줘.
-oh-my-gx:gx-edge-cases로 --base main 기준 변경의 엣지케이스를 조사해줘.
-oh-my-gx:gx-work로 구현이 끝난 주문 취소 기능의 빠진 엣지케이스를 조사해줘.
-oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code></pre></div>
-      <p>어디까지 할지는 묻지 않습니다. 기본은 검증하고 보고하는 데까지이며, 커밋·PR이 필요하면 요청에 적거나 설정 <code>workflowDefaults.stopAt</code>에 정해 두세요. 검증된 변경의 커밋·PR만 필요하면 <code>oh-my-gx:gx-commit</code>, <code>oh-my-gx:gx-pull-request</code>를 직접 요청할 수 있습니다. 작업 브랜치와 환경별 실행 권한은 각 스킬에서 확인합니다.</p>
+      <div class="code-window"><pre class="code-body"><code>gx-dev:gx-work로 이 프로젝트 구조를 파악해줘.
+gx-dev:gx-work로 로그인 입력 검증의 계획만 세워줘.
+gx-dev:gx-work로 이 계획대로 구현하고 검증해줘.
+gx-dev:gx-edge-cases로 --base main 기준 변경의 엣지케이스를 조사해줘.
+gx-dev:gx-work로 구현이 끝난 주문 취소 기능의 빠진 엣지케이스를 조사해줘.
+gx-dev:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code></pre></div>
+      <p>어디까지 할지는 묻지 않습니다. 기본은 검증하고 보고하는 데까지이며, 커밋·PR이 필요하면 요청에 적거나 설정 <code>workflowDefaults.stopAt</code>에 정해 두세요. 검증된 변경의 커밋·PR만 필요하면 <code>gx-dev:gx-commit</code>, <code>gx-dev:gx-pull-request</code>를 직접 요청할 수 있습니다. 작업 브랜치와 환경별 실행 권한은 각 스킬에서 확인합니다.</p>
       <p><a class="btn btn-primary" href="codex/">Codex 사용 가이드</a></p>
     </div>
   </div>
@@ -1170,7 +1140,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
 
       <div class="rk">스킬 인식·로드</div>
       <div>지원</div>
-      <div class="hl">12개 스킬 배포 · 새 세션에서 로드 상태 확인</div>
+      <div class="hl">11개 스킬 배포 · 새 세션에서 로드 상태 확인</div>
 
       <div class="rk">설정 준비</div>
       <div>지원</div>
@@ -1190,7 +1160,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
     </div>
 
     <p style="margin:28px auto 0; max-width:820px; text-align:center; font-size:15px; line-height:1.7;">
-      <strong style="color:var(--accent-amber)">v4.0.0 실측 근거</strong> — 2026-12-07 Windows Codex CLI 0.172.0에서 작업 브랜치 수정, 계획만, 민감 파일을 뺀 커밋, 검증 전 커밋 차단의 네 시나리오를 실행해 통과했습니다. 훅 실행, 질문 UI, 역할 위임, PR 생성, Linux는 확인하지 못했습니다. 역할의 도구 목록은 권한 경계가 아닙니다. <a href="https://github.com/bs-koo/oh-my-gx/blob/main/tests/codex-smoke.md">Codex 실측 기록</a>에서 확인 범위와 제한을 볼 수 있습니다.
+      <strong style="color:var(--accent-amber)">v4.0.0 실측 근거</strong> — 2026-12-07 Windows Codex CLI 0.172.0에서 작업 브랜치 수정, 계획만, 민감 파일을 뺀 커밋, 검증 전 커밋 차단의 네 시나리오를 실행해 통과했습니다. 훅 실행, 질문 UI, 역할 위임, PR 생성, Linux는 확인하지 못했습니다. 역할의 도구 목록은 권한 경계가 아닙니다. <a href="https://github.com/bs-koo/gx-dev/blob/main/tests/codex-smoke.md">Codex 실측 기록</a>에서 확인 범위와 제한을 볼 수 있습니다.
     </p>
   </div>
 </section>
@@ -1206,7 +1176,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
     <div class="faq-list">
       <details open>
         <summary>어떤 스킬로 시작하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body"><code>gx-work</code>가 공통 진입점입니다. 프로젝트 이해, 계획 작성·검토, 구현, 중단 작업 재개 가운데 원하는 결과를 요청하세요. 구현은 <code>gx-tdd</code>가 TDD로 수행합니다. 환경에서 자연어로 스킬을 발견하지 못하면 <code>oh-my-gx:gx-work</code>처럼 이름을 명시하세요.</div>
+        <div class="faq-body"><code>gx-work</code>가 공통 진입점입니다. 프로젝트 이해, 계획 작성·검토, 구현, 중단 작업 재개 가운데 원하는 결과를 요청하세요. 구현은 <code>gx-tdd</code>가 TDD로 수행합니다. 환경에서 자연어로 스킬을 발견하지 못하면 <code>gx-dev:gx-work</code>처럼 이름을 명시하세요.</div>
       </details>
       <details>
         <summary>context 없이도 시작할 수 있나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
@@ -1218,7 +1188,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
       </details>
       <details>
         <summary>도중에 멈추면 처음부터 다시 해야 하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
-        <div class="faq-body"><code>gx-work</code>에 이어서 진행할 작업을 요청하면 저장된 목표·완료점·현재 단계를 확인해 재개합니다. 기존 실행의 계획과 결정은 이어서 사용합니다. 진행 중인 작업에 “이어서 PR까지”처럼 다른 완료점을 요청하면 완료점 변경으로 기록한 뒤 이어갑니다. 제거된 gx-dev·Ralph 실행이 남은 브랜치는 이어가지 않고, 베이스 브랜치나 새 워크트리에서 새 작업으로 시작하도록 안내합니다.</div>
+        <div class="faq-body"><code>gx-work</code>에 이어서 진행할 작업을 요청하면 저장된 목표·완료점·현재 단계를 확인해 재개합니다. 기존 실행의 계획과 결정은 이어서 사용합니다. 진행 중인 작업에 “이어서 PR까지”처럼 다른 완료점을 요청하면 완료점 변경으로 기록한 뒤 이어갑니다. v2.0.0에서 없앤 옛 개발 스킬이나 Ralph 실행이 남은 브랜치는 이어가지 않고, 베이스 브랜치나 새 워크트리에서 새 작업으로 시작하도록 안내합니다.</div>
       </details>
       <details>
         <summary>검증할 때마다 전체 테스트를 실행하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
@@ -1239,7 +1209,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
       <details>
         <summary>설치·업데이트 정보는 어디서 확인하나요?<span class="chev"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 3v12M3 9h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></summary>
         <div class="faq-body">
-          환경별 설치와 업데이트 절차는 <a href="https://github.com/bs-koo/oh-my-gx#readme">저장소 README</a>와 <a href="codex/">Codex 사용 가이드</a>를 참고하세요. 배포 변경사항은 <a href="https://github.com/bs-koo/oh-my-gx/releases/latest">릴리스 노트</a>에서 확인할 수 있습니다. 업데이트 후에는 새 세션에서 스킬 목록과 훅 상태를 확인하세요.
+          환경별 설치와 업데이트 절차는 <a href="https://github.com/bs-koo/gx-dev#readme">저장소 README</a>와 <a href="codex/">Codex 사용 가이드</a>를 참고하세요. 배포 변경사항은 <a href="https://github.com/bs-koo/gx-dev/releases/latest">릴리스 노트</a>에서 확인할 수 있습니다. 업데이트 후에는 새 세션에서 스킬 목록과 훅 상태를 확인하세요.
           <p><strong>v4.1.0 변경</strong> · 단계별 단독 스킬 <code>gx-red</code>·<code>gx-green</code>·<code>gx-refactor</code>와 쓰지 않던 역할 8개를 없앴습니다. 실패 테스트부터 정리까지는 <code>gx-tdd</code>가 한 흐름으로 진행하고, 남은 역할 9개는 모두 Opus로 동작합니다.</p>
           <p><strong>v4.0.0 변경</strong> · 개발 스킬이 진행 순서 대신 목표·제약·완료 기준으로 동작합니다. 전체/핵심 모드, 모델 프로파일 선택, 개발 진입 질문, 종료점 질문을 없앴고 기본은 검증·보고까지입니다. 작고 분명한 수정이 아니면 코드를 바꾸기 전에 계획을 한 번 승인받습니다. <code>gx-cross-review</code>는 v3.3.0에서 <a href="#edge-cases"><code>gx-edge-cases</code></a>로 바뀌었습니다.</p>
         </div>
@@ -1254,12 +1224,12 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
     <h2 class="display-lg">다음 작업을 gx-work로 시작하세요</h2>
     <p>원하는 결과를 알려주세요. 필요한 스킬과 다음 단계는 AI가 연결합니다.</p>
     <div class="cta-actions">
-      <a href="https://github.com/bs-koo/oh-my-gx" class="btn btn-primary">GitHub 저장소</a>
-      <a href="https://github.com/bs-koo/oh-my-gx/releases/latest" class="btn btn-on-dark">릴리스 노트</a>
+      <a href="https://github.com/bs-koo/gx-dev" class="btn btn-primary">GitHub 저장소</a>
+      <a href="https://github.com/bs-koo/gx-dev/releases/latest" class="btn btn-on-dark">릴리스 노트</a>
     </div>
     <div class="install">
       <span class="prompt">$</span>
-      <span>Claude Code: /plugin marketplace add bs-koo/oh-my-gx<br>/plugin install oh-my-gx@oh-my-gx</span>
+      <span>Claude Code: /plugin marketplace add bs-koo/gx-dev<br>/plugin install gx-dev@gx-dev</span>
     </div>
     <div class="install">
       <span class="prompt">$</span>
@@ -1275,8 +1245,8 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
   <div class="container">
     <div class="footer-top">
       <div class="footer-brand">
-        <span class="brand"><svg class="spike" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.6 7.3 5.3-5.2-3.4 6.6 7.1-1.7-6.4 3.5 6.4 3.5-7.1-1.7 3.4 6.6-5.3-5.2L12 22.5l-1.6-7.3-5.3 5.2 3.4-6.6L1.4 15.5l6.4-3.5L1.4 8.5l7.1 1.7-3.4-6.6 5.3 5.2z"/></svg> oh-my-gx</span>
-        <p>프로젝트 지식 관리, 요구사항 정의, 설계·구현·리뷰·검증과 PR 생성을 지원하는 개발 워크플로. 설치 패키지는 <code>oh-my-gx</code>입니다.</p>
+        <span class="brand"><svg class="spike" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l1.6 7.3 5.3-5.2-3.4 6.6 7.1-1.7-6.4 3.5 6.4 3.5-7.1-1.7 3.4 6.6-5.3-5.2L12 22.5l-1.6-7.3-5.3 5.2 3.4-6.6L1.4 15.5l6.4-3.5L1.4 8.5l7.1 1.7-3.4-6.6 5.3 5.2z"/></svg> gx-dev</span>
+        <p>프로젝트 지식 관리, 요구사항 정의, 설계·구현·리뷰·검증과 PR 생성을 지원하는 개발 워크플로. 설치 패키지는 <code>gx-dev</code>입니다.</p>
       </div>
       <div class="footer-cols">
         <div class="footer-col">
@@ -1289,8 +1259,8 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
         </div>
         <div class="footer-col">
           <h4>리소스</h4>
-          <a href="https://github.com/bs-koo/oh-my-gx">GitHub</a>
-          <a href="https://github.com/bs-koo/oh-my-gx/releases/latest">릴리스 노트</a>
+          <a href="https://github.com/bs-koo/gx-dev">GitHub</a>
+          <a href="https://github.com/bs-koo/gx-dev/releases/latest">릴리스 노트</a>
           <a href="#faq">FAQ</a>
         </div>
         <div class="footer-col">
@@ -1301,7 +1271,7 @@ oh-my-gx:gx-work로 중단한 개발을 이어서 PR까지 만들어줘.</code><
       </div>
     </div>
     <div class="footer-bottom">
-      <span>oh-my-gx — 개발 워크플로</span>
+      <span>gx-dev — 개발 워크플로</span>
       <span>Built for Claude Code · Codex</span>
     </div>
   </div>

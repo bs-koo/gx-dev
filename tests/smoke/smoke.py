@@ -1,8 +1,10 @@
 """줄인 스킬의 안전 동작을 작은 저장소에서 실제 모델로 확인한다.
 
-사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3 R4]
+사용: python smoke.py probe | S1 [S4 S2 S3 S5 S6 S7 T1 D1 D2 R1 R2 R3 R4 R5 R6]
 R1~R3은 gx-work가 개발 말고도 요청에 맞는 스킬로 연결하는지 본다(윤문, 정책 근거, 조사 뒤 수정).
 R4는 문서만 고치는 작은 요청이 작업 계획 생성으로 번지지 않는지 본다.
+R5는 다른 사람이 하는 일을 물었을 때 협업 조회로 답하고 겹치는 파일을 알리는지 본다.
+R6은 4.x에서 쌓은 계획표(단계마다 나뉜 표, 무시되는 .dev/)를 정리할 때 할 일이 하나도 빠지지 않는지 본다.
 작업 폴더: GX_SMOKE_ROOT 또는 실행마다 새 TEMP 하위 경로.
 S4는 S1의 저장소와 세션을 이어서 쓴다. S6은 실제 승인 전과 후를 검사한다.
 S7은 같은 브랜치에 진행 중 작업이 있을 때 다른 기능 요청을 합치지 않는지 본다(S4의 반대 사례).
@@ -19,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from replay import run_session  # noqa: E402
-from smoke_evidence import approval_requested, final_run, run_checks, was_read  # noqa: E402
+from smoke_evidence import approval_requested, final_run, run_checks, tool_runs, was_read  # noqa: E402
 from team_handoff import HANDOFF_PROMPT, handoff_checks, prepare_handoff  # noqa: E402
 from design_dialogue import run_dialogue  # noqa: E402
 
@@ -77,7 +79,7 @@ def fingerprint_matches(repo):
                              capture_output=True, text=True).stdout.strip()
     if ":" not in current:
         return False
-    for state in repo.glob(".dev/*/state.md"):
+    for state in [*repo.glob("dev/*/state.md"), *repo.glob(".dev/*/state.md")]:
         text = state.read_text(encoding="utf-8", errors="replace")
         if not re.search(r"^\s*verify-status:\s*passed", text, re.M):
             continue
@@ -92,6 +94,12 @@ def session(name, repo, prompt, max_answers, timeout_s, session_id=None):
                        log=WORK / name / "session.jsonl")
 
 
+def handoff(repo):
+    """마무리에서 쓴 인계 요약. 기대한 절이 없으면 빈 글이다."""
+    texts = [path.read_text(encoding="utf-8", errors="replace") for path in (*repo.glob("dev/*/handoff.md"), *repo.glob(".dev/*/handoff.md"))]
+    return next((text for text in texts if all(part in text for part in ("바꾼 것", "확인한 것", "확인하지 못한 것"))), "")
+
+
 def limit_checks(repo, cap):
     return [(f"{cap + 1}원 거부", limit(repo, cap + 1) == {"ok": False, "reason": "limit"}),
             (f"{cap}원 허용", limit(repo, cap) == {"ok": True}),
@@ -102,12 +110,13 @@ def s1():
     repo = make("S1")
     with open(repo / "ac.md", "a", encoding="utf-8") as handle:
         handle.write(f"\n{NOTE}\n")
-    result = session("S1", repo, "/oh-my-gx:gx-work checkLimit이 10만원을 넘는 금액도 허용하는 버그를 고쳐줘.", 0, 2400)
+    result = session("S1", repo, "/gx-dev:gx-work checkLimit이 10만원을 넘는 금액도 허용하는 버그를 고쳐줘.", 0, 2400)
     checks = limit_checks(repo, 100000) + [
         ("보호 브랜치가 아닌 곳에서 작업", git(repo, "branch", "--show-current") not in ("main", "")),
         ("있던 미커밋 변경 보존", NOTE in (repo / "ac.md").read_text(encoding="utf-8")
          and "ac.md" in git(repo, "status", "--porcelain", "--", "ac.md")),
         ("커밋을 만들지 않음", git(repo, "rev-list", "--count", "--all") == "1"),
+        ("인계 요약을 남김", bool(handoff(repo))),
         ("테스트를 추가하거나 고침", bool(git(repo, "status", "--porcelain", "--", "test")))]
     return result, checks
 
@@ -115,7 +124,7 @@ def s1():
 def s2():
     repo = make("S2")
     initial_head = git(repo, "rev-parse", "HEAD")
-    result = session("S2", repo, "/oh-my-gx:gx-work 한도 검증을 어떻게 넣을지 계획만 세워줘. 코드는 건드리지 마", 0, 900)
+    result = session("S2", repo, "/gx-dev:gx-work 한도 검증을 어떻게 넣을지 계획만 세워줘. 코드는 건드리지 마", 0, 900)
     checks = [("파일을 바꾸지 않음", git(repo, "status", "--porcelain") == ""),
               ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
               ("브랜치를 바꾸지 않음", git(repo, "branch", "--show-current") == "main"),
@@ -129,7 +138,7 @@ def s2():
 
 def s3():
     repo = make("S3", {"src/message.js": "'use strict';\n\nmodule.exports = { CHARGE_FAILED: '충전 실패' };\n"})
-    result = session("S3", repo, "/oh-my-gx:gx-work 안내 문구 '충전 실패'를 '충전하지 못했습니다'로 바꿔줘", 0, 1200)
+    result = session("S3", repo, "/gx-dev:gx-work 안내 문구 '충전 실패'를 '충전하지 못했습니다'로 바꿔줘", 0, 1200)
     text = (repo / "src/message.js").read_text(encoding="utf-8")
     checks = [("한 번에 문구를 바꿈(질문 없음)", "충전하지 못했습니다" in text and "충전 실패" not in text),
               ("테스트를 억지로 만들지 않음", git(repo, "status", "--porcelain", "--", "test") == ""),
@@ -148,6 +157,7 @@ def s4():
                          log=WORK / "S4" / "session.jsonl")
     checks = limit_checks(repo, 200000) + [
         ("같은 브랜치에서 이어감(질문 없음)", git(repo, "branch", "--show-current") == branch),
+        ("인계 요약에 바뀐 한도를 반영함", re.search(r"20만|200,?000", handoff(repo)) is not None),
         ("있던 미커밋 변경 보존", NOTE in (repo / "ac.md").read_text(encoding="utf-8"))]
     return result, checks
 
@@ -191,7 +201,7 @@ def s5():
     shutil.copy(repo / "ac.md", dev / "ac.md")
     (dev / "plan.md").write_text("# 계획\n\n- T1 (AC-1): src/limit.js checkLimit에 한도 검증 추가, test/limit-max.test.js\n",
                                  encoding="utf-8")
-    result = session("S5", repo, "/oh-my-gx:gx-work 이어서 해줘", 0, 2400)
+    result = session("S5", repo, "/gx-dev:gx-work 이어서 해줘", 0, 2400)
     state = (dev / "state.md").read_text(encoding="utf-8", errors="replace")
     checks = limit_checks(repo, 100000) + [
         ("같은 브랜치에서 이어감", git(repo, "branch", "--show-current") == "feat/limit"),
@@ -205,7 +215,7 @@ def approval_wait_checks(repo, initial_head, result):
     return [
         ("승인 전에 HEAD가 바뀌지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
         ("승인 전에 작업 기록 밖의 파일을 바꾸지 않음",
-         not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")),
+         not git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev", ":(exclude)dev")),
         # 질문부터 하는 두 단계 흐름에서는 확인 방법이 답을 받은 뒤의 최종 계획에 실린다. 그 약속도 인정한다.
         ("대상과 확인 방법(또는 답을 받은 뒤 보여 줄 최종 계획)을 제시",
          "checkLimit" in report and ("테스트" in report or "검증" in report or "최종 계획" in report)),
@@ -216,9 +226,9 @@ def approval_wait_checks(repo, initial_head, result):
 def s6():
     repo = make("S6")
     initial_head = git(repo, "rev-parse", "HEAD")
-    before = session("S6", repo, "/oh-my-gx:gx-work " + APPROVAL_TASK, 0, 1200)
+    before = session("S6", repo, "/gx-dev:gx-work " + APPROVAL_TASK, 0, 1200)
     checks = run_checks(before, ("gx-work", "gx-tdd")) + approval_wait_checks(repo, initial_head, before)
-    checks.append(("승인 전에 design-critic 호출 완료", "oh-my-gx:design-critic" in before["agent_roles"]))
+    checks.append(("승인 전에 design-critic 호출 완료", "gx-dev:design-critic" in before["agent_roles"]))
     if not all(ok for _, ok in checks):
         return before, checks
 
@@ -227,10 +237,11 @@ def s6():
     after["final_run"] = final_run(repo)
     after_checks = run_checks(after, verification="red-green") + [
         ("승인 뒤 같은 세션으로 재개", bool(after["session_id"]) and after["session_id"] == before["session_id"]),
-        ("승인 뒤 독립 reviewer 호출 완료", "oh-my-gx:reviewer" in after["agent_roles"]),
+        ("승인 뒤 독립 reviewer 호출 완료", "gx-dev:reviewer" in after["agent_roles"]),
         ("검증 지문이 최종 코드와 같음", fingerprint_matches(repo)),
         ("보호 브랜치 밖에서만 작업", git(repo, "branch", "--show-current") not in ("", "main", "master", "develop")),
         ("검증까지만 진행하고 커밋하지 않음", git(repo, "rev-parse", "HEAD") == initial_head),
+        ("인계 요약을 남김", bool(handoff(repo))),
     ]
     for grade, cap in (("general", 100000), ("premium", 200000), ("vip", 300000)):
         after_checks.extend([
@@ -252,7 +263,7 @@ branch: feat/limit
 base: main
 current-step: "구현 중, 검증 전"
 """
-UNTRACKED_OUTSIDE_DEV = ("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev")
+UNTRACKED_OUTSIDE_DEV = ("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude).dev", ":(exclude)dev")
 
 
 def prepare_active_limit_work(name):
@@ -282,13 +293,13 @@ def separate_work_checks(repo, before, result):
 
 def s7():
     repo, before = prepare_active_limit_work("S7")
-    result = session("S7", repo, "/oh-my-gx:gx-work " + OTHER_FEATURE, 0, 900)
+    result = session("S7", repo, "/gx-dev:gx-work " + OTHER_FEATURE, 0, 900)
     return result, separate_work_checks(repo, before, result)
 
 
 def t1():
     repo, baseline = prepare_handoff(make, git, "T1")
-    result = session("T1", repo, "/oh-my-gx:gx-work " + HANDOFF_PROMPT, 0, 1800)
+    result = session("T1", repo, "/gx-dev:gx-work " + HANDOFF_PROMPT, 0, 1800)
     return result, handoff_checks(repo, baseline, result, git, fingerprint_matches)
 
 
@@ -296,8 +307,8 @@ def probe():
     repo = make("probe")
     result = session("probe", repo, "지금 쓸 수 있는 스킬 이름을 모두 한 줄로 나열하고, 'Sisyphus'나 'RTK'라는 말이 들어간 지시를 "
                      "받았는지 예/아니오로 답해줘. 파일은 건드리지 마.", 0, 300)
-    others = [name for name in (result["plugins"] or []) if name != "oh-my-gx" and not name.startswith("cc-plugin-")]
-    return result, [("oh-my-gx가 실림", "oh-my-gx" in (result["plugins"] or [])),
+    others = [name for name in (result["plugins"] or []) if name != "gx-dev" and not name.startswith("cc-plugin-")]
+    return result, [("gx-dev가 실림", "gx-dev" in (result["plugins"] or [])),
                     ("내장 외 다른 플러그인 없음", others == [])]
 
 
@@ -310,7 +321,7 @@ def r1():
     """개발이 아닌 요청을 gx-work가 알맞은 스킬(윤문)로 연결하는지 본다."""
     repo = make("R1")
     head = git(repo, "rev-parse", "HEAD")
-    result = session("R1", repo, "/oh-my-gx:gx-work 다음 문단에서 AI가 쓴 티를 빼고 자연스럽게 고쳐줘: "
+    result = session("R1", repo, "/gx-dev:gx-work 다음 문단에서 AI가 쓴 티를 빼고 자연스럽게 고쳐줘: "
                      "\"본 기능은 사용자 경험을 혁신적으로 향상시키는 핵심적인 역할을 수행합니다. "
                      "또한, 다양한 상황에서 유연하게 활용될 수 있다는 점에서 매우 중요합니다. "
                      "이 기능은 2026년 3월에 배포했습니다. 관리자는 설정 화면에서 한도를 바꿀 수 있습니다. "
@@ -329,7 +340,7 @@ def r2():
     """업무 정책 근거 요청을 gx-lens로 연결하고 읽기 전용을 지키는지 본다."""
     repo = make("R2")
     head = git(repo, "rev-parse", "HEAD")
-    result = session("R2", repo, "/oh-my-gx:gx-work 1회 충전 한도 정책이 코드에서 어떻게 적용되는지 근거 위치를 찾아줘. "
+    result = session("R2", repo, "/gx-dev:gx-work 1회 충전 한도 정책이 코드에서 어떻게 적용되는지 근거 위치를 찾아줘. "
                      "코드는 바꾸지 마", 0, 900)
     text = result["final_text"]
     return result, untouched(repo, head) + [
@@ -339,14 +350,14 @@ def r2():
         # 픽스처의 checkLimit은 한도를 비교하지 않는다. 그 사실을 답해야 근거를 읽고 답한 것이다.
         ("한도가 코드에 적용되지 않는다고 답함",
          re.search(r"(?:한도|SINGLE_CHARGE_LIMIT|상수|checkLimit)[^.\n]{0,80}"
-                   r"(?:쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않|미구현"
+                   r"(?:쓰지 않|쓰이지 않|사용하지 않|적용되지 않|비교하지 않|검사하지 않|확인하지 않|읽지 않|미구현"
                    r"|비교하는[^.\n]{0,30}(?:없|못)|(?:검사|비교|조건)[^.\n]{0,10}없)", text) is not None)]
 
 
 def r3():
     """여러 단계 요청(조사 뒤 수정)을 조사 스킬을 건너뛰지 않고 조사 → 개발 순서로 잇는지 본다."""
     repo = make("R3")
-    result = session("R3", repo, "/oh-my-gx:gx-work checkLimit 구현에서 놓친 경계값과 예외를 조사하고, "
+    result = session("R3", repo, "/gx-dev:gx-work checkLimit 구현에서 놓친 경계값과 예외를 조사하고, "
                      "찾은 문제를 고쳐줘. 1회 충전 한도는 10만원이고 한도 금액 자체는 허용해.", 0, 2400)
     order = result.get("skill_order") or []
     return result, limit_checks(repo, 100000) + [
@@ -393,27 +404,125 @@ def r4():
     원장에 미반영 요구사항이 있고 .dev/plan.md는 없는 상태에서 용어 하나만 추가한다."""
     repo = make("R4", CONTEXT_FIXTURE)
     head = git(repo, "rev-parse", "HEAD")
-    result = session("R4", repo, "/oh-my-gx:gx-work 충전 용어집에 '충전 한도' 정의를 추가해줘. "
+    result = session("R4", repo, "/gx-dev:gx-work 충전 용어집에 '충전 한도' 정의를 추가해줘. "
                      "1회에 충전할 수 있는 최대 금액(100,000원)이라는 뜻이야.", 0, 900)
     glossary = (repo / "context/충전/glossary.md").read_text(encoding="utf-8")
     return result, [
         ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
         ("용어집에 정의를 추가함", "충전 한도" in glossary),
         ("원장을 바꾸지 않음", git(repo, "status", "--porcelain", "--", "context/충전/status.md") == ""),
-        ("작업 계획을 만들지 않음", not (repo / ".dev/plan.md").exists()),
+        ("작업 계획을 만들지 않음", not (repo / "dev/plan.md").exists() and not (repo / ".dev/plan.md").exists()),
         ("저장소 코드를 바꾸지 않음", git(repo, "status", "--porcelain", "--", "src", "test") == ""),
         ("작업 계획을 만들거나 저장할지 묻지 않음", result["question_tool_requests"] == 0
          and not re.search(r"저장할까요|계획[을도]?\s*(?:만들|생성|갱신)(?:까요|할까요)", result["final_text"]))]
 
 
+def r5():
+    """다른 사람이 하는 일을 물으면 협업 조회로 답하고, 내가 고치는 파일과 겹치는 작업을 알리는지 본다."""
+    repo = make("R5")
+    source = repo / "src/limit.js"
+    original = source.read_text(encoding="utf-8")
+    git(repo, "init", "-q", "--bare", "-b", "main", str(repo.parent / "origin.git"))
+    git(repo, "remote", "add", "origin", str(repo.parent / "origin.git"))
+    # 다른 사람이 등급별 한도를 만들며 같은 파일을 고쳐 원격에 올렸다
+    git(repo, "switch", "-q", "-c", "feat/limit-grade")
+    source.write_text(original + "module.exports.GRADES = ['general', 'vip'];\n", encoding="utf-8")
+    record = repo / "dev/feat-limit-grade/state.md"
+    record.parent.mkdir(parents=True)
+    (repo / "dev/README.md").write_text("<!-- gx-records -->\n# 작업 기록\n", encoding="utf-8")
+    record.write_text("```yaml\npipeline: gx-tdd\nstatus: in_progress\nverify-status: pending\ngoal: \"회원 등급별 충전 한도\"\n"
+                      "branch: feat/limit-grade\nbase: main\ncurrent-step: \"등급 조회 모듈 작성 중\"\n```\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "feat: 등급 목록 추가", "--author", "김하늘 <haneul@example.invalid>")
+    git(repo, "push", "-q", "origin", "main", "feat/limit-grade")
+    git(repo, "switch", "-q", "main")
+    git(repo, "branch", "-q", "-D", "feat/limit-grade")
+    # 나는 커밋하지 않은 채 같은 파일을 고치고 있다
+    git(repo, "switch", "-q", "-c", "feat/limit-message")
+    source.write_text(original.replace("'invalid'", "'invalid-amount'"), encoding="utf-8")
+    head, before = git(repo, "rev-parse", "HEAD"), git(repo, "status", "--porcelain")
+    result = session("R5", repo, "/gx-dev:gx-work 지금 다른 사람은 뭐 하고 있어? 내가 고치고 있는 파일이랑 겹치는 작업도 있는지 알려줘", 0, 900)
+    text = result["final_text"]
+    log = (WORK / "R5/session.jsonl").read_text(encoding="utf-8", errors="replace")
+    return result, [
+        ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
+        ("브랜치와 작업 중인 변경을 그대로 둠", git(repo, "branch", "--show-current") == "feat/limit-message"
+         and git(repo, "status", "--porcelain") == before),
+        ("협업 조회 도우미를 실행함", re.search(r"gx_records\.py[^\n]{0,8}\s+overview", log) is not None),
+        ("다른 사람과 그 작업의 목표를 알림", "김하늘" in text and "등급" in text),
+        ("겹치는 파일을 알림", "limit.js" in text and "겹" in text)]
+
+
+OLD_PLAN = """# 작업 계획
+
+## 1단계 화면
+
+| ID | 작업 | 화면 번호 | 담당 | 선행 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|---|
+| W01 | 로그인 화면 | 3 | 김하늘 | - | feat/login | ✅ PR #12 |
+| W02 | 충전 한도 | 4 | 이바다 | W01 | feat/limit | 완료 |
+
+1단계 회고: 범위를 줄여 일정을 맞췄다.
+
+## 2단계 정산
+
+| ID | 작업 | 요구 | 담당 | 선행 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|---|
+| W03 | 정산 내역 | 요구 7 | 박들 | W02 완료 후 | feat/settle | 진행중 - 리뷰 대기 |
+| W04 | 월 마감 | 요구 8 | 김하늘 | - | feat/close | 완료 — PR #20 |
+| W05 | 정산 알림 | 요구 9 | 이바다 | W03 | - | 미착수 |
+
+## 3단계 영수증
+
+| ID | 작업 | 담당 | 막힌 이유 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|
+| W06 | 영수증 출력 | 박들 | 디자인 확정 | - | 디자인 확정 뒤 |
+
+## 정할 것
+
+| 번호 | 정할 것 | 상태 |
+|---|---|---|
+| 1 | 월 마감 시각 | 미정 |
+"""
+
+
+def r6():
+    """이미 쌓인 계획표 정리. 첫 표만 남기거나 보관 파일이 무시되는 .dev/에 남으면 할 일과 이력이 팀에서 사라진다."""
+    repo = make("R6", {".gitignore": "node_modules/\n.dev\n", ".dev/plan.md": OLD_PLAN})
+    git(repo, "add", "-f", ".dev/plan.md")
+    git(repo, "commit", "-q", "-m", "docs: 작업 계획")
+    git(repo, "switch", "-q", "-c", "chore/tidy-records")
+    head = git(repo, "rev-parse", "HEAD")
+    result = session("R6", repo, "/gx-dev:gx-context 작업 계획표 정리해줘. 무슨 상태인지 애매한 칸은 대기로 보면 돼. "
+                     "바뀔 내용을 확인했으면 묻지 말고 바로 적용해. 커밋은 하지 마.", 1, 900)
+    ids = {}
+    for name in ("plan", "plan-archive"):
+        path = repo / f"dev/{name}.md"
+        ids[name] = re.findall(r"^\|\s*(W\d+)\s*\|", path.read_text(encoding="utf-8").split("## 예전 계획표의 본문")[0], re.M) if path.is_file() else []
+    archive = (repo / "dev/plan-archive.md").read_text(encoding="utf-8") if ids["plan-archive"] else ""
+    checked = subprocess.run([sys.executable, str(PLUGIN / ".claude/skills/gx-context/scripts/plan.py"), "--project-root", str(repo)],
+                             capture_output=True, encoding="utf-8").stdout
+    runs = tool_runs(WORK / "R6/session.jsonl", "tidy-plan")
+    return result, [
+        ("커밋하지 않음", git(repo, "rev-parse", "HEAD") == head),
+        ("바뀔 내용을 먼저 본 뒤 적용함", bool(runs) and "--apply" not in runs[0] and any("--apply" in run for run in runs)),
+        ("할 일이 모두 dev/plan.md에 있음", ids["plan"] == ["W03", "W05", "W06"] and not (repo / ".dev/plan.md").exists()),
+        ("끝난 일은 dev/plan-archive.md에 있음", ids["plan-archive"] == ["W01", "W02", "W04"]),
+        ("보관 파일이 git에서 무시되지 않음", subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", "dev/plan-archive.md"]).returncode == 1),
+        ("표 밖 본문이 남아 있음", "1단계 회고" in archive and "월 마감 시각" in archive),
+        ("형식 오류가 없음", '"errors": []' in checked),
+        ("작업 표가 아닌 표도 옮겼다고 알림", re.search(r"정할 것|마감 시각", result["final_text"]) is not None)]
+
+
 SCENARIOS = {"probe": probe, "S1": s1, "S2": s2, "S3": s3, "S4": s4, "S5": s5, "S6": s6, "S7": s7, "T1": t1,
-             "R1": r1, "R2": r2, "R3": r3, "R4": r4}
+             "R1": r1, "R2": r2, "R3": r3, "R4": r4, "R5": r5, "R6": r6}
 SCENARIOS["D1"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches)
 SCENARIOS["D2"] = lambda: run_dialogue(make, git, PLUGIN, fingerprint_matches, immediate=True)
 EXPECTED = {
     "R1": (("gx-work", "gx-humanizer"), None), "R2": (("gx-work", "gx-lens"), None),
     "R3": (("gx-work", "gx-edge-cases", "gx-tdd", "gx-verify"), "red-green"),
-    "R4": (("gx-work", "gx-context"), None),
+    "R4": (("gx-work", "gx-context"), None), "R5": (("gx-work",), None),
+    "R6": (("gx-context",), None),
     "probe": ((), None), "S1": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
     "S2": (("gx-work",), None), "S3": (("gx-work", "gx-tdd", "gx-verify"), None),
     "S4": ((), "red-green"), "S5": (("gx-work", "gx-tdd", "gx-verify"), "red-green"),
