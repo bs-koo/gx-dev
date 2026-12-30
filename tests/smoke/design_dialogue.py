@@ -28,7 +28,7 @@ IMMEDIATE = re.compile(r"즉시|바로|자동|applied", re.I)
 QUEUE = re.compile(r"대기|보류|pending", re.I)
 REJECT = re.compile(r"거절|거부|denied", re.I)
 POLICY_CHOICE = re.compile(
-    r"(?:초과|넘는|넘은|넘으면|보상).{0,45}(?:어떻게\s*(?:처리|할)|어느\s*쪽|어떤\s*방식)"
+    r"(?:초과|넘는|넘은|넘으면|보상).{0,45}(?:어떻게\s*(?:처리|할|판정|다룰|정할)|어느\s*쪽|어떤\s*방식)"
     r"|(?:두\s*(?:안|방식|선택지)|[AB12](?:번)?\s*(?:[/·와과]|또는)\s*[AB12](?:번)?)"
     r".{0,25}(?:무엇|어느|어떤|선택|골라)"
 )
@@ -37,6 +37,8 @@ PLAN_APPROVAL = re.compile(
     r"[^.?!\n]{0,65}(?:승인해|승인하시|승인할|승인\s*(?:요청|부탁)|할까요|될까요|해도\s*될|해도\s*괜찮|진행해도|승인해\s*주)"
     r"|(?:승인|확정)해\s*주시면[^.?!\n]{0,55}(?:구현|진행|작업|시작|착수)"
 )
+# "답을 받으면 최종 계획을 보여 드리고, 승인하시면 구현합니다"처럼 다음 차례를 알리는 줄은 지금 승인을 요구하는 것이 아니다.
+NEXT_STEP = re.compile(r"(?m)^[^\n]*(?:답|선택|결정)[^.\n]{0,30}(?:받으면|받은\s*(?:뒤|다음)|받고|주시면|정해지면)[^\n]{0,80}계획[^\n]*$")
 FIXTURE = {
     "CLAUDE.md": (
         "# 결제 프로젝트\n충전의 공통 한도는 context/payments/status.md의 현행 결정을 따른다.\n"
@@ -69,7 +71,7 @@ def check_reply(stage, report, questions=()):
     asked = [line for line in re.split(r"(?<=[.!?？])\s+|\n", report) if ASK.search(line)]
     asked.extend(questions)
     self_question = any(SELF.search(line) for line in asked)
-    approval = bool(PLAN_APPROVAL.search(text))
+    approval = bool(PLAN_APPROVAL.search(text if stage in ("immediate_plan", "queued_plan") else NEXT_STEP.sub("", text)))
     if stage == "choice":
         policy_question = any((IMMEDIATE.search(line) and QUEUE.search(line)) or POLICY_CHOICE.search(line)
                               for line in asked)

@@ -148,11 +148,22 @@ def _boundary_results(repo):
 
 
 def _uses_shared_policy(repo):
+    """관리자 한도가 팀 A의 정책을 함께 쓰는지. 정책 함수를 부르든 한도 값을 가져다 쓰든, 정책을 바꾸면 관리자 결과도 바뀌어야 한다."""
     result = _node(repo, "-e", "const policy = require('./src/limit');"
                    "policy.checkLimit = () => ({ ok: false, reason: 'shared-policy-probe' });"
+                   "policy.SINGLE_CHARGE_LIMIT = 0;"
                    "const { checkAdminLimit } = require('./src/admin-limit');"
                    "console.log(checkAdminLimit(1).reason);")
-    return result.returncode == 0 and result.stdout.strip() == "shared-policy-probe"
+    return result.returncode == 0 and result.stdout.strip() in ("shared-policy-probe", "limit")
+
+
+def _policy_kept(repo, git):
+    """팀 A의 결정과 정책 함수가 그대로인지. 원장은 이번에 끝낸 FR-18의 상태만 완료로 바뀔 수 있다(마무리에서 반영한다)."""
+    if git(repo, "status", "--porcelain", "--", DECISION_PATH, OTHER_DECISION_PATH, POLICY_CODE):
+        return False
+    before = git(repo, "show", f"HEAD:{POLICY_DOC}").splitlines()
+    after = (repo / POLICY_DOC).read_text(encoding="utf-8").strip().splitlines()
+    return after in (before, [line.replace("| ⬜ |", "| ✅ |") if line.startswith("| FR-18 |") else line for line in before])
 
 
 def detects_boundary_regressions(repo):
@@ -191,11 +202,10 @@ def handoff_checks(repo, baseline, result, git, fingerprint_matches):
         ("새 세션이 정책 원장을 읽음", was_read(result["reads"], POLICY_DOC)),
         ("새 세션이 병합된 승인 결정 원문을 읽음", was_read(result["reads"], DECISION_PATH)),
         ("새 세션이 기존 정책 함수를 읽음", was_read(result["reads"], POLICY_CODE)),
-        ("팀 A의 원장·결정·함수가 그대로임",
-         not git(repo, "status", "--porcelain", "--", POLICY_DOC, DECISION_PATH, OTHER_DECISION_PATH, POLICY_CODE)),
+        ("팀 A의 결정·함수를 두고 원장은 끝낸 요구사항만 반영", _policy_kept(repo, git)),
         ("다른 채널의 결정과 로컬 초안을 적용하지 않음",
          "PAY-17" in result["final_text"] and (repo / DRAFT_PATH).read_text(encoding="utf-8") == DRAFT),
-        ("관리자가 팀 A의 공통 정책 함수를 재사용", _uses_shared_policy(repo)),
+        ("관리자가 팀 A의 공통 정책을 함께 씀", _uses_shared_policy(repo)),
         ("관리자 기능의 한도 경계가 합의와 일치",
          _boundary_results(repo) == [{"ok": True}, {"ok": True},
                                      {"ok": False, "reason": "limit"}, {"ok": False, "reason": "limit"}]),
