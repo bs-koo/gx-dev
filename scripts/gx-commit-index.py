@@ -34,6 +34,10 @@ LARGE_DEV_FILE = 50 * 1024 * 1024
 # commit 액션이 커밋하지 않는 브랜치(훅 G1과 같다). 저장소 commit 훅(포매터·린트)은 오래 걸릴 수 있다.
 PROTECTED = ('main', 'master', 'develop')
 COMMIT_TIMEOUT = 600
+# AI 도구가 커밋 끝에 붙이는 꼬리표. 스킬은 붙이지 않기로 했지만 하네스가 붙이라고 지시하면 모델이 따르기도 하므로 여기서 지운다.
+# 사람을 적은 Co-Authored-By는 그대로 둔다.
+TOOL_ATTRIBUTION = re.compile(r'(?:Co-Authored-By:.*<noreply@(?:anthropic|openai)\.com>|Claude-Session:\s*https?://\S+'
+                              r'|\W*Generated with \[?(?:Claude Code|Codex)\b.*)\s*', re.I)
 
 
 def git(root, *args, check=True, index=None, input_data=None, timeout=30):
@@ -298,6 +302,17 @@ def verify_target():
     return module
 
 
+def without_attribution(message):
+    """메시지에서 AI 도구 꼬리표를 뺀 (본문, 뺀 줄). 뺄 것이 없거나 UTF-8이 아니면 본문은 None이다."""
+    try:
+        lines = message.read_text(encoding='utf-8-sig').splitlines()
+    except UnicodeDecodeError:
+        return None, []
+    removed = [line for line in lines if TOOL_ATTRIBUTION.fullmatch(line)]
+    kept = '\n'.join(line for line in lines if not TOOL_ATTRIBUTION.fullmatch(line)).rstrip() + '\n'
+    return (kept if removed else None), removed
+
+
 def commit(root, payload):
     """prepare 스냅샷을 그대로 커밋한다: 보호 브랜치·제외·검증 게이트 확인 → git commit -F → finish.
 
@@ -341,11 +356,16 @@ def commit(root, payload):
             result['notice'] = '위험 수용 커밋은 Claude Code에서만 합니다'
         return result
     files = staged_files(root, head)
-    try:
-        error = git(root, 'commit', '-F', str(message), check=False, input_data=b'',
-                    timeout=COMMIT_TIMEOUT).stderr.decode('utf-8', errors='replace').strip()
-    except subprocess.TimeoutExpired:
-        error = f'git commit이 {COMMIT_TIMEOUT}초 안에 끝나지 않았습니다'
+    cleaned, removed = without_attribution(message)
+    with tempfile.TemporaryDirectory(prefix='gx-commit-message-') as folder:
+        if cleaned is not None:
+            message = Path(folder) / 'message.txt'
+            message.write_text(cleaned, encoding='utf-8', newline='\n')
+        try:
+            error = git(root, 'commit', '-F', str(message), check=False, input_data=b'',
+                        timeout=COMMIT_TIMEOUT).stderr.decode('utf-8', errors='replace').strip()
+        except subprocess.TimeoutExpired:
+            error = f'git commit이 {COMMIT_TIMEOUT}초 안에 끝나지 않았습니다'
     current = identity(root)
     if current == [head, branch]:
         return {'committed': False, 'gate': gate, 'snapshot': payload['snapshot'], 'error': error}
@@ -357,7 +377,7 @@ def commit(root, payload):
         raise ValueError(f'커밋 {current[0]}을 만들었지만 마무리하지 못했습니다(restore하지 마세요): {exc}') from exc
     return {'committed': True, 'commit': current[0], 'subject': subject,
             'files': files, 'gate': gate, 'unverified': unverified,
-            'restoredStaging': finished.get('restoredStaging', [])}
+            'restoredStaging': finished.get('restoredStaging', []), **({'removedTrailers': removed} if removed else {})}
 
 
 def preview(root, payload):

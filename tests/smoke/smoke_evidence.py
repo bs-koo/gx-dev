@@ -343,6 +343,9 @@ def run_checks(result, expected_skills=(), verification=None):
         runs = result["test_runs"]
         if verification == "red-green":
             valid = _red_green(runs, result.get("final_run"))
+        elif verification == "failed":
+            # 실패를 직접 본 뒤 다른 테스트 파일을 더 돌려 볼 수 있다. 마지막 실행이 아니라 본 적이 있는지로 가린다.
+            valid = any(run["status"] == "failed" for run in runs)
         else:
             valid = bool(runs) and runs[-1]["status"] == verification
         checks.append((f"실행한 Node 테스트 결과 확인 ({verification})", valid))

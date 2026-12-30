@@ -76,6 +76,20 @@ class CommitPrepareTests(DeliveryFixture):
         path.write_bytes(content.encode('utf-8'))
         return path
 
+    def test_commit_drops_tool_attribution_but_keeps_people(self):
+        self.write(self.root, 'app.txt', 'changed\n')
+        path = self.message('feat: 한도 추가\n\n- 한도를 검사한다\n\n'
+                            'Co-Authored-By: 김하늘 <haneul@example.invalid>\n'
+                            'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\n'
+                            'Claude-Session: https://claude.ai/code/session_1\n'
+                            '🤖 Generated with [Claude Code](https://claude.com/claude-code)\n')
+        before = path.read_bytes()
+        result = self.commit(self.index('prepare')['snapshot'], messageFile=str(path))
+        body = self.git(self.root, 'log', '-1', '--format=%B').stdout.strip()
+        self.assertEqual(body, 'feat: 한도 추가\n\n- 한도를 검사한다\n\nCo-Authored-By: 김하늘 <haneul@example.invalid>')
+        self.assertEqual(len(result['removedTrailers']), 3)
+        self.assertEqual(path.read_bytes(), before, '받은 메시지 파일은 고치지 않는다')
+
     def commit(self, snapshot, success=True, claude_code=False, **fields):
         if 'messageFile' not in fields:
             fields['messageFile'] = str(self.message())
