@@ -197,5 +197,84 @@ class ApplyTests(FoldCase):
         self.assertEqual([item["work"] for item in json.loads(proc.stdout)["candidates"]], ["feat-done"])
 
 
+PLAN = """# 작업 계획
+
+| ID | 작업 | 의존 | 담당 | 작업 위치 | 상태 |
+|---|---|---|---|---|---|
+| W07 | 한도 추가 | - | 홍길동 | feat/done | 완료 |
+| W08 | 한도 알림 | W07 | - | - | 대기 |
+| W09 | 옛 배치 | - | - | - | 폐기 |
+
+## 의존 근거
+- W08 → W07: 알림이 한도 판정을 쓴다
+"""
+
+
+class PlanArchiveTests(FoldCase):
+    def setUp(self):
+        super().setUp()
+        self.git("switch", "-q", "develop")
+        self.write("dev/plan.md", PLAN)
+        self.commit("작업 계획")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+
+    def plan_ids(self, name):
+        text = (self.root / "dev" / name).read_text(encoding="utf-8")
+        return [line.split("|")[1].strip() for line in text.splitlines() if line.startswith("| W")]
+
+    def test_listing_shows_the_rows_without_changing_files(self):
+        result = records.fold(self.root, base="develop")
+        self.assertEqual(result["plan-rows"], ["W07", "W09"])
+        self.assertEqual(self.plan_ids("plan.md"), ["W07", "W08", "W09"])
+        self.assertFalse((self.root / "dev/plan-archive.md").exists())
+
+    def test_apply_moves_finished_and_discarded_rows_to_the_archive(self):
+        result = records.fold(self.root, base="develop", apply=True)
+        self.assertEqual(result["archived-rows"], ["W07", "W09"])
+        self.assertEqual(self.plan_ids("plan.md"), ["W08"])
+        self.assertEqual(self.plan_ids("plan-archive.md"), ["W07", "W09"])
+        plan_text = (self.root / "dev/plan.md").read_text(encoding="utf-8")
+        self.assertIn("## 의존 근거", plan_text)
+        archive = (self.root / "dev/plan-archive.md").read_text(encoding="utf-8")
+        self.assertIn("| ID | 작업 | 의존 | 담당 | 작업 위치 | 상태 |", archive)
+        self.assertIn("| W07 | 한도 추가 | - | 홍길동 | feat/done | 완료 |", archive)
+        # 옮긴 뒤에도 선행 확인은 두 파일을 합쳐서 통과한다.
+        proc = subprocess.run([sys.executable, str(ROOT / ".claude/skills/gx-context/scripts/plan.py"),
+                               "--project-root", str(self.root)], capture_output=True, encoding="utf-8")
+        report = json.loads(proc.stdout)
+        self.assertEqual((report["errors"], report["ready"]), ([], ["W08"]), proc.stdout)
+
+    def test_folding_again_appends_to_the_existing_archive(self):
+        records.fold(self.root, base="develop", apply=True)
+        self.commit("접기")
+        self.git("switch", "-q", "develop")
+        self.git("merge", "-q", "-m", "접은 것 합치기", "feat/now")
+        self.write("dev/plan.md", (self.root / "dev/plan.md").read_text(encoding="utf-8").replace(
+            "| W08 | 한도 알림 | W07 | - | - | 대기 |", "| W08 | 한도 알림 | W07 | 김철수 | feat/alarm | 완료 |"))
+        self.commit("W08 완료")
+        self.git("switch", "-q", "feat/now")
+        self.git("merge", "-q", "-m", "기준 합치기", "develop")
+        result = records.fold(self.root, base="develop", apply=True)
+        self.assertEqual(result["archived-rows"], ["W08"])
+        self.assertEqual(self.plan_ids("plan-archive.md"), ["W07", "W09", "W08"])
+        self.assertEqual(self.plan_ids("plan.md"), [])
+
+    def test_rows_finished_only_on_this_branch_stay_in_the_plan(self):
+        self.write("dev/plan.md", PLAN.replace("| W08 | 한도 알림 | W07 | - | - | 대기 |",
+                                                "| W08 | 한도 알림 | W07 | 나 | feat/now | 완료 |"))
+        self.commit("이 브랜치에서 끝낸 작업")
+        result = records.fold(self.root, base="develop", apply=True)
+        self.assertEqual(result["archived-rows"], ["W07", "W09"])
+        self.assertEqual(self.plan_ids("plan.md"), ["W08"])
+
+    def test_plan_with_uncommitted_changes_is_left_alone(self):
+        self.write("dev/plan.md", PLAN + "\n손으로 고치는 중\n")
+        result = records.fold(self.root, base="develop", apply=True)
+        self.assertEqual(result["archived-rows"], [])
+        self.assertIn("커밋하지 않은", result["plan-skipped"])
+        self.assertEqual(self.plan_ids("plan.md"), ["W07", "W08", "W09"])
+
+
 if __name__ == "__main__":
     unittest.main()

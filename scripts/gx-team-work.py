@@ -17,6 +17,8 @@ import gx_records as records  # noqa: E402
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 # 커밋에서 작업 계획표를 찾는 순서: 새 기록 폴더, 옛 기록 폴더.
 PLAN_PATHS = (records.NAME + "/" + records.PLAN, records.LEGACY + "/" + records.PLAN)
+# 착수 커밋이 한 행에서 바꿔도 되는 열. 나머지 열과 다른 행은 그대로여야 한다.
+CLAIM_COLUMNS = ("작업 위치", "상태", "담당")
 OID = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
 
@@ -70,7 +72,9 @@ def remote_base(root, base, branch):
     if status:
         return {**result, "status": "sync-required"}
     text = committed_plan(root, oid)
-    return {**result, "status": "current", "plan": text} if text is not None else {**result, "status": "plan-unavailable"}
+    if text is None:
+        return {**result, "status": "plan-unavailable"}
+    return {**result, "status": "current", "plan": text, "archive": committed_archive(root, oid)}
 
 
 def plan_relative(root):
@@ -85,6 +89,25 @@ def committed_plan(root, revision):
         if not status:
             return text
     return None
+
+
+def committed_archive(root, revision):
+    """그 커밋의 보관 파일(끝난 작업의 행) 본문. 계획표와 같은 폴더에서 찾고 없으면 None."""
+    for path in PLAN_PATHS:
+        if git(root, "cat-file", "-e", f"{revision}:{path}")[0]:
+            continue
+        status, text = git(root, "show", f"{revision}:{path.rsplit('/', 1)[0]}/{records.ARCHIVE}")
+        return text if not status else None
+    return None
+
+
+def read_archive(root):
+    """작업 트리의 보관 파일 본문. 없으면 None."""
+    path = records.plan_path(root).with_name(records.ARCHIVE)
+    if not path.is_file() or path.is_symlink() or path.resolve() != path:
+        return None
+    with path.open(encoding="utf-8", newline="") as stream:
+        return stream.read()
 
 
 def plan_is_dirty(root):
@@ -102,25 +125,27 @@ def read_plan(root):
         return stream.read()
 
 
-def plan_rows(text, work_id):
+def plan_rows(text, work_id, archive=None):
+    """계획표에서 그 작업의 행과 아직 끝나지 않은 선행 작업. archive는 보관 파일 본문이다(끝난 선행 작업이 거기 있다)."""
     plan = load_helper("gx_team_plan", ".claude/skills/gx-context/scripts/plan.py")
-    rows = plan.parse_table(text, plan.HEADER)
-    errors = plan.check(rows)
+    rows = plan.parse_plan(text)
+    archived = plan.parse_plan(archive, allow_empty=True) if archive else []
+    errors = plan.check(rows, archived)
     if errors:
         raise ValueError("; ".join(errors))
     selected = next((row for row in rows if row["ID"] == work_id), None)
     if selected is None:
         raise ValueError(f"계획표에 {work_id}이(가) 없습니다.")
     predecessors = {item.strip() for item in re.split("[,·]", selected["의존"])}
-    incomplete = [row["ID"] for row in rows if row["ID"] in predecessors and row["상태"] != "완료"]
+    incomplete = [row["ID"] for row in [*rows, *archived] if row["ID"] in predecessors and row["상태"] != "완료"]
     return selected, incomplete
 
 
-def selected_row_only(before, after, work_id):
-    """Git의 계획표와 작업본 사이에 선택한 기존 W 행만 바뀌었는지 확인한다."""
-    old, _ = plan_rows(before, work_id)
-    new, _ = plan_rows(after, work_id)
-    if old == new or any(old[key] != new[key] for key in old if key not in ("작업 위치", "상태")):
+def selected_row_only(before, after, work_id, archive=None):
+    """Git의 계획표와 작업본 사이에 선택한 기존 W 행만, 그것도 착수가 바꾸는 열만 바뀌었는지 확인한다."""
+    old, _ = plan_rows(before, work_id, archive)
+    new, _ = plan_rows(after, work_id, archive)
+    if old == new or set(old) != set(new) or any(old[key] != new[key] for key in old if key not in CLAIM_COLUMNS):
         return False
     row = re.compile(r"^\s*\|\s*" + re.escape(work_id) + r"\s*\|")
     before_lines, after_lines = before.splitlines(), after.splitlines()
@@ -211,7 +236,8 @@ def inspect(root, work_id, branch=None, run_id=None, claim_commit=None, check_ch
             raise ValueError("확인할 공통 작업 브랜치 이름이 잘못되었습니다.")
         remote = remote_claim(root, branch)
     after = read_plan(root)
-    row, incomplete = plan_rows(after, work_id)
+    archive = read_archive(root)
+    row, incomplete = plan_rows(after, work_id, archive)
     state = existing_run(root, current, work_id, run_id)
     if claim_commit is not None and claim_commit != state.get("claim-commit"):
         raise ValueError("착수 커밋이 현재 실행의 기록과 다릅니다.")
@@ -225,8 +251,9 @@ def inspect(root, work_id, branch=None, run_id=None, claim_commit=None, check_ch
         shared_base = remote_base(root, base, branch)
         if shared_base["status"] == "current":
             try:
-                shared_row, shared_incomplete = plan_rows(shared_base.pop("plan"), work_id)
+                shared_row, shared_incomplete = plan_rows(shared_base.pop("plan"), work_id, shared_base.pop("archive"))
             except ValueError:
+                shared_base.pop("archive", None)
                 shared_base["status"] = "plan-unavailable"
             else:
                 shared_base.update({"row": shared_row, "incomplete-predecessors": shared_incomplete})
@@ -246,8 +273,8 @@ def inspect(root, work_id, branch=None, run_id=None, claim_commit=None, check_ch
     }
     if check_change:
         before = committed_plan(root, "HEAD")
-        result["selected-row-only"] = before is not None and selected_row_only(before, after, work_id)
-        previous = plan_rows(before, work_id)[0] if result["selected-row-only"] else {}
+        result["selected-row-only"] = before is not None and selected_row_only(before, after, work_id, archive)
+        previous = plan_rows(before, work_id, archive)[0] if result["selected-row-only"] else {}
         status, _ = git(root, "diff", "--cached", "--quiet", "--", plan_relative(root))
         result["plan-index-clean"] = status == 0
         result["claim-ready"] = (result["selected-row-only"] and result["plan-index-clean"]

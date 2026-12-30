@@ -233,6 +233,12 @@ def prepare(root, payload):
                       'excludes': excludes, 'untrack': payload.get('untrack', []),
                       'devArtifacts': payload.get('devArtifacts')})
         run({**base, 'action': 'assert-excluded', 'snapshot': snapshot})
+        files = staged_files(root, head)
+        # 이번 커밋이 작업 계획표에 새로 만든 형식 오류는 여기서 멈춘다. 원래 있던 오류는 알리기만 한다.
+        plan_created, plan_existing = records.staged_plan_errors(root, [row['path'] for row in files])
+        if plan_created:
+            raise ValueError('이번 커밋이 작업 계획표에 형식 오류를 만듭니다. 계획표를 고친 뒤 다시 준비합니다: '
+                             + ' / '.join(plan_created))
     except Exception:
         try:
             run({**base, 'action': 'restore', 'snapshot': snapshot})
@@ -240,6 +246,8 @@ def prepare(root, payload):
             raise ValueError(f'스테이징을 되돌리지 못했습니다({failed}). 원래 index는 {snapshot}에 보존했습니다') from failed
         shutil.rmtree(snapshot, ignore_errors=True)
         raise
+    if plan_existing:
+        result['planWarnings'] = plan_existing
     if setup_changed:
         result['recordsSetup'] = setup_changed
     if scratch:
@@ -248,14 +256,26 @@ def prepare(root, payload):
     hidden = records.ignored_by(root)
     if hidden:
         result['recordsIgnored'] = hidden
-    # 기준 브랜치에 이미 들어간 끝난 작업 폴더의 수. 접는 일은 사용자가 정한다(gx_records.py fold --apply).
+    # 기준 브랜치에 이미 들어간 끝난 작업 폴더와 계획표의 끝난 행의 수. 접는 일은 사용자가 정한다(gx_records.py fold --apply).
     try:
-        foldable = len(records.fold(root, measure=False)['candidates'])
+        finished = records.fold(root, measure=False)
     except (OSError, ValueError):
-        foldable = 0
-    if foldable:
-        result['foldable'] = foldable
-    return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': staged_files(root, head)}
+        finished = {'candidates': [], 'plan-rows': []}
+    if finished['candidates']:
+        result['foldable'] = len(finished['candidates'])
+    if finished['plan-rows'] and 'plan-skipped' not in finished:
+        result['foldableRows'] = len(finished['plan-rows'])
+    # 검증을 통과한 지금 작업에서 빠진 기록(인계 요약·계획표 행·원장). 알리기만 하고 막지 않는다.
+    # 결정을 context에 옮길지는 사람이 판단할 일이라 여기서는 묻지 않는다(마무리 절차에서 본다).
+    try:
+        left = records.closing(root)['todo']
+    except (OSError, ValueError):
+        left = []
+    if left and not any(item['id'] == 'verify' for item in left):
+        left = [item for item in left if item['id'] != 'decisions']
+        if left:
+            result['closing'] = left
+    return {**result, 'snapshot': snapshot, 'sensitiveExcluded': sensitive, 'files': files}
 
 
 def staged_files(root, head):
