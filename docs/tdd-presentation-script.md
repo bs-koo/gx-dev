@@ -1,6 +1,6 @@
 # TDD 발표 대본 — 개념에서 자동화까지
 
-> 이 자료는 v1.24 시점(3에이전트 RGR·2단계 리뷰) 발표 기록이다. 본문의 gx-red·gx-green·gx-refactor 스킬과 green-coder·refactor-coder·test-architect 등 일부 역할은 v4.1.0에서 없앴다. 현행 구조는 docs/tdd-guide.md를 참조한다.
+> 이 자료는 v1.24 시점(3에이전트 RGR·2단계 리뷰) 발표 기록이다. 본문의 gx-red·gx-green·gx-refactor 스킬과 green-coder·refactor-coder·test-architect 등 일부 역할은 v4.1.0에서 없앴다. 플러그인 이름 oh-my-gx는 v5.0.0에서 gx-dev로 바뀌었고, 본문의 `/gx-dev`는 v2.0.0에서 없앤 옛 스킬이라 지금의 플러그인 이름과 다르다. 현행 구조는 docs/tdd-guide.md를 참조한다.
 > 발표자: 구본승 | 데이터플랫폼
 > 예상 시간: 약 34분 (Q&A 별도)
 > 슬라이드: 27장 / 기준 파일: `스픽스데이_구본승.pptx`

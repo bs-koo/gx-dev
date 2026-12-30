@@ -33,6 +33,18 @@ def json_events(raw):
             yield event
 
 
+def tool_runs(log, action):
+    """세션에서 실제로 실행한 gx_records.py <action> 명령의 인자. 모델이 읽은 안내 문서에 적힌 명령 예시는 세지 않는다."""
+    runs = []
+    for event in json_events(Path(log).read_text(encoding="utf-8", errors="replace")):
+        content = (event.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else ():
+            if isinstance(block, dict) and block.get("type") == "tool_use":
+                command = str((block.get("input") or {}).get("command", ""))
+                runs += re.findall(r"gx_records\.py[\"']?\s+" + action + r"([^;&|\n]*)", command)
+    return runs
+
+
 def norm(value):
     return str(value).replace("\\", "/").lower().rstrip("/")
 
@@ -143,13 +155,13 @@ def claude_evidence(events, plugin, direct_prompt):
             plugins = event.get("plugins") or []
             result["plugins"] = [p.get("name", "") for p in plugins if isinstance(p, dict)]
             result["plugin_root_observed"] = any(
-                isinstance(p, dict) and p.get("name") == "oh-my-gx" and
+                isinstance(p, dict) and p.get("name") == "gx-dev" and
                 norm(p.get("path") or "") == norm(plugin) for p in plugins
             )
             # A valid initial slash command has no Skill tool use of its own.
-            direct = re.match(r"^/oh-my-gx:(gx-[\w-]+)(?:\s|$)", direct_prompt)
+            direct = re.match(r"^/gx-dev:(gx-[\w-]+)(?:\s|$)", direct_prompt)
             advertised = {str(name) for name in (event.get("skills") or []) + (event.get("slash_commands") or [])}
-            if direct and f"oh-my-gx:{direct[1]}" in advertised and result["plugin_root_observed"]:
+            if direct and f"gx-dev:{direct[1]}" in advertised and result["plugin_root_observed"]:
                 skills.add(direct[1])
                 order.append(direct[1])
         if event.get("type") == "result":
@@ -171,13 +183,13 @@ def claude_evidence(events, plugin, direct_prompt):
             ok = not block.get("is_error")
             if tool == "Skill" and ok and result["plugin_root_observed"]:
                 skill = str(inputs.get("skill", ""))
-                if skill.startswith("oh-my-gx:gx-"):
+                if skill.startswith("gx-dev:gx-"):
                     skills.add(skill.partition(":")[2])
                     if skill.partition(":")[2] not in order:
                         order.append(skill.partition(":")[2])
             if tool in ("Agent", "Task") and ok and result["plugin_root_observed"]:
                 role = inputs.get("subagent_type")
-                if role in ("oh-my-gx:design-critic", "oh-my-gx:reviewer"):
+                if role in ("gx-dev:design-critic", "gx-dev:reviewer"):
                     result["agent_roles"].append(role)
             if tool == "Read" and ok:
                 result["reads"].append(str(inputs.get("file_path", "")))
@@ -198,7 +210,7 @@ def codex_evidence(events, home):
     result = {"started": False, "completed": False, "session_id": None, "skills": [],
               "reads": [], "test_runs": [], "question_tool_requests": 0, "model": None}
     cache = re.compile(re.escape(norm(home) + "/plugins/cache/") +
-                       r"[^;|\r\n'\"]*?oh-my-gx/[^;|\r\n'\"]*?/\.claude/skills/(gx-[\w-]+)/skill\.md")
+                       r"[^;|\r\n'\"]*?gx-dev/[^;|\r\n'\"]*?/\.claude/skills/(gx-[\w-]+)/skill\.md")
     skills = set()
     for event in events:
         kind = event.get("type")
@@ -343,6 +355,9 @@ def run_checks(result, expected_skills=(), verification=None):
         runs = result["test_runs"]
         if verification == "red-green":
             valid = _red_green(runs, result.get("final_run"))
+        elif verification == "failed":
+            # 실패를 직접 본 뒤 다른 테스트 파일을 더 돌려 볼 수 있다. 마지막 실행이 아니라 본 적이 있는지로 가린다.
+            valid = any(run["status"] == "failed" for run in runs)
         else:
             valid = bool(runs) and runs[-1]["status"] == verification
         checks.append((f"실행한 Node 테스트 결과 확인 ({verification})", valid))

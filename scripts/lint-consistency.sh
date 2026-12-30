@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# oh-my-gx 정합성 린트 — 스킬 전수 감사(v1.13.3)에서 도출된 불변식을 기계 검증한다.
+# gx-dev 정합성 린트 — 스킬 전수 감사(v1.13.3)에서 도출된 불변식을 기계 검증한다.
 # 사용: bash scripts/lint-consistency.sh (어디서 실행하든 저장소 루트 기준으로 동작)
 #
 # 검사 항목:
@@ -140,10 +140,9 @@ for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/sk
   grep -q "verify-status" "$f"   || fail "판별식 키(verify-status) 누락: $f"
 done
 # 훅이 지원하는 현재·과거 GX 서명을 확인한다. 실제 허용·차단 판정은 hook-tests.sh에서 실행한다.
-for pipeline in gx-tdd gx-dev gx-ralph; do
-  grep -qF "$pipeline" <(sed '/^[[:space:]]*#/d' .claude/hooks/pre-tool-guard.sh) \
-    || fail "훅의 GX 파이프라인 식별 누락: $pipeline"
-done
+# gx-dev는 플러그인 이름이기도 해서 글자가 아니라 pipeline 값을 고르는 식을 찾는다(옛 스킬 gx-dev의 기록을 알아보는 곳이다).
+grep -qF "'gx-tdd|gx-dev|gx-ralph'" <(sed '/^[[:space:]]*#/d' .claude/hooks/pre-tool-guard.sh) \
+  || fail "훅의 GX 파이프라인 식별 누락: gx-tdd|gx-dev|gx-ralph"
 grep -q "verify-status" .claude/hooks/pre-tool-guard.sh \
   || fail "판별식 키(verify-status) 누락: pre-tool-guard.sh"
 # 커밋·PR은 상태 파일을 재해석하지 않고 정확한 Git 대상을 공통 도우미에 넘긴다.
@@ -159,10 +158,10 @@ done
 grep -q "compute_fingerprint" .claude/hooks/pre-tool-guard.sh \
   || fail "훅 지문 계산 함수(compute_fingerprint) 누락: pre-tool-guard.sh"
 # 지문 계산 규약이 훅·gx-verify·회귀 테스트에서 동일해야 한다
-# (임시 인덱스 트리 해시 + .dev 인덱스 제거 — git diff HEAD 방식은 신규 파일 스테이징 시 값이 바뀐다)
+# (임시 인덱스 트리 해시 + 기록 폴더 인덱스 제거 — git diff HEAD 방식은 신규 파일 스테이징 시 값이 바뀐다)
 for f in .claude/hooks/pre-tool-guard.sh .claude/skills/gx-verify/SKILL.md scripts/hook-tests.sh; do
   grep -qF 'GIT_INDEX_FILE' <(skill_contract_text "$f") || fail "지문 계산의 임시 인덱스 규약 누락: $f"
-  grep -qF 'rm -r --cached -q --ignore-unmatch .dev' <(skill_contract_text "$f") || fail "지문 계산의 .dev 제외 규약 누락: $f"
+  grep -qF 'rm -r --cached -q --ignore-unmatch' <(skill_contract_text "$f") || fail "지문 계산의 기록 폴더 제외 규약 누락: $f"
   grep -qF 'write-tree' <(skill_contract_text "$f") || fail "지문 계산의 트리 해시 규약 누락: $f"
 done
 [ "$FAIL" -eq 0 ] && ok "상태 기록·훅·커밋 인덱스·PR HEAD의 지문 계약 확인"
@@ -172,7 +171,7 @@ BUILTIN="Explore general-purpose"
 NAMES=$(grep -rhoE 'subagent_type="[^"]+"' .claude/skills 2>/dev/null | sed 's/subagent_type="//; s/"$//' | sort -u)
 for n in $NAMES; do
   case "$n" in *'<'*|*'{'*) continue ;; esac  # 플레이스홀더 예시는 건너뜀
-  base=${n#oh-my-gx:}
+  base=${n#gx-dev:}
   case " $BUILTIN " in *" $base "*) continue ;; esac
   [ -f "agents/$base.md" ] || fail "agents/$base.md 없음 (디스패치 이름: $n)"
 done
@@ -201,9 +200,9 @@ else
 fi
 
 echo "[8/27] Skill 호출 스킬의 Skill 선언"
-# 본문이 다른 스킬을 Skill("oh-my-gx:…")로 부르면 allowed-tools에 Skill이 있어야 한다(목록형·배열형 모두).
+# 본문이 다른 스킬을 Skill("gx-dev:…")로 부르면 allowed-tools에 Skill이 있어야 한다(목록형·배열형 모두).
 for f in .claude/skills/*/SKILL.md; do
-  grep -q 'Skill("oh-my-gx:' "$f" || continue
+  grep -q 'Skill("gx-dev:' "$f" || continue
   # pipefail에서 grep -q가 조기 종료하면 awk의 SIGPIPE(141)를 누락으로 오판한다.
   awk '/^allowed-tools:/,/^---$/' "$f" | grep -E '(^[[:space:]]*-[[:space:]]*Skill[[:space:]]*$|"Skill"|[[ ,]Skill[],])' >/dev/null \
     || fail "allowed-tools에 Skill 미선언 (본문이 Skill 호출): $f"
@@ -212,7 +211,7 @@ done
 
 echo "[9/27] gx-humanizer 에이전트 접두사"
 if grep -qF '`humanizer-' .claude/skills/gx-humanizer/SKILL.md 2>/dev/null; then
-  fail "gx-humanizer에 접두사 없는 에이전트 이름 잔존 (→ oh-my-gx:humanizer-*)"
+  fail "gx-humanizer에 접두사 없는 에이전트 이름 잔존 (→ gx-dev:humanizer-*)"
 else
   ok "humanizer 디스패치 접두사 정상"
 fi
@@ -247,7 +246,7 @@ done
 for resource in codex-runtime.md codex-roles/index.json; do
   [ -f ".claude/skills/gx-work/references/$resource" ] || fail "gx-work 공통 리소스 없음: $resource"
 done
-grep -q 'oh-my-gx:gx-tdd' "$GXWORK" || fail "gx-work TDD 인계 누락"
+grep -q 'gx-dev:gx-tdd' "$GXWORK" || fail "gx-work TDD 인계 누락"
 grep -q 'Phase 실행 루프' "$GXWORK" && fail "gx-work에 두 번째 구현 루프 생성됨"
 [ "$FAIL" -eq 0 ] && ok "gx-work 배포·공통 리소스·TDD 인계 확인"
 
@@ -302,13 +301,15 @@ grep -qF "'force-push '" scripts/gx-git-target.py || fail "스캐너 force-push 
 [ "$FAIL" -eq 0 ] && ok "force-push 훅 가드 확인"
 
 echo "[17/27] SVN .dev/.active 포인터 계약"
-grep -qF '.dev/.active' .claude/skills/gx-tdd/SKILL.md || fail "svn .dev/.active producer 누락: gx-tdd/SKILL.md"
-for f in .claude/hooks/pre-tool-guard.sh .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-verify/SKILL.md; do
-  grep -qF '.dev/.active' "$f" || fail "svn .dev/.active consumer 누락: $f"
+grep -qF 'dev/.active' .claude/skills/gx-tdd/SKILL.md || fail "svn dev/.active producer 누락: gx-tdd/SKILL.md"
+for f in .claude/rules/skill-routing.md .claude/rules/git-workflow.md .claude/skills/gx-verify/SKILL.md; do
+  grep -qF 'dev/.active' "$f" || fail "svn dev/.active consumer 누락: $f"
 done
+# 훅과 route helper는 기록 폴더 이름을 직접 쓰지 않고 기록 폴더 목록(새 dev/, 옛 .dev/)에서 .active를 찾는다.
+grep -qF '$record_name/.active' .claude/hooks/pre-tool-guard.sh || fail "svn .active consumer 누락: .claude/hooks/pre-tool-guard.sh"
 grep -q 'ACTIVE_SLUG' .claude/hooks/pre-tool-guard.sh || fail "훅 ACTIVE_SLUG 해석 누락"
 # gx-work route helper도 SVN 활성 작업을 .dev/.active로 읽는다 — 해석이 훅·capture와 어긋나면 잠금 검사를 놓친다.
-grep -qF '".active"' scripts/gx-work.py || fail "svn .dev/.active consumer 누락: scripts/gx-work.py"
+grep -qF 'records.ACTIVE' scripts/gx-work.py || fail "svn .active consumer 누락: scripts/gx-work.py"
 [ "$FAIL" -eq 0 ] && ok "SVN .dev/.active producer·consumer·폴백 확인"
 
 echo "[18/27] 엣지케이스 조사 스킬 교체 + humanizer P1 커버리지"
@@ -406,7 +407,7 @@ $(cat .claude/skills/gx-work/references/codex-runtime.md)"
   if grep -rq 'AskUserQuestion' "$d"; then
     printf '%s' "$NOTE_TEXT" | grep 'request_user_input' >/dev/null || fail "노트에 질문 도구 대응 누락: $sname"
   fi
-  if grep -rq 'subagent_type[=:] *"oh-my-gx' "$d" || grep -rq 'Task 도구' "$d"; then
+  if grep -rq 'subagent_type[=:] *"gx-dev' "$d" || grep -rq 'Task 도구' "$d"; then
     printf '%s' "$NOTE_TEXT" | grep 'spawn_agent' >/dev/null || fail "노트에 서브에이전트 대응 누락: $sname"
   fi
   if grep -rq 'subagent_type[=:] *"Explore"' "$d"; then

@@ -64,7 +64,7 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](../gx-work/ref
 
 ## 기록
 
-훅이 읽는 원본 프로젝트 기록에 결과를 남긴다. Git은 `.dev/{브랜치명의 /를 -로 바꾼 값}/state.md`, SVN은 `.dev/.active`가 가리키는 폴더(없으면 `.dev/trunk/`)를 쓴다. 같은 작업의 `pipeline: gx-tdd` 기록이 진행 중이거나 완료 상태일 때만 결과를 적고 전체 상태는 바꾸지 않는다.
+훅이 읽는 원본 프로젝트 기록에 결과를 남긴다. Git은 `dev/{브랜치명의 /를 -로 바꾼 값}/state.md`, SVN은 `dev/.active`가 가리키는 폴더(없으면 `dev/trunk/`)를 쓴다. 옛 폴더 `.dev/`에서 시작한 작업은 그 자리의 기록에 적는다. 같은 작업의 `pipeline: gx-tdd` 기록이 진행 중이거나 완료 상태일 때만 결과를 적고 전체 상태는 바꾸지 않는다.
 
 - 통과는 `verify-status: passed`로 적는다. Git은 `finish`가 반환한 `fingerprint`, `tree`, `target`을 각각 `verify-fingerprint`, `verify-tree`, `verify-target`에 적는다. SVN은 확인한 `svn-sha256:…`를 `verify-fingerprint`에 적고 수동 커밋 안내 직전에 다시 대조한다.
 - 통과하지 못하면 `verify-status: pending`으로 두고 이전 지문·트리·대상을 지운다.

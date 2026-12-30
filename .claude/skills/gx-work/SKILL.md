@@ -18,11 +18,11 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 
 | 사용자가 원하는 것 | 처리 |
 |---|---|
-| 기능 구현, 버그 수정, "PR까지" | 아래 "진행 중 작업 확인" 뒤 `Skill("oh-my-gx:gx-tdd", args="<사용자 요청 원문>")` |
-| `W03 시작`처럼 작업 ID 지정 | `.dev/plan.md`에 그 행이 있을 때만 작업으로 본다. 위와 같이 gx-tdd로 넘긴다 |
+| 기능 구현, 버그 수정, "PR까지" | 아래 "진행 중 작업 확인" 뒤 `Skill("gx-dev:gx-tdd", args="<사용자 요청 원문>")` |
+| `W03 시작`처럼 작업 ID 지정 | 작업 계획표(`dev/plan.md`, 옛 기록은 `.dev/plan.md`)에 그 행이 있을 때만 작업으로 본다. 위와 같이 gx-tdd로 넘긴다 |
 | 이어서, 아까 하던 작업 | `--intent resume`으로 아래 진행 중 작업 확인 |
-| 지금 할 수 있는 작업 | `.dev/plan.md`에서 선행이 끝난 대기 작업과 [팀 착수 상태](references/team-work.md)의 확인 범위를 알려 준다. 읽기 전용 |
-| 코드 구조 파악, 원인 조사, 상태 조회 | 관련 코드와 `context/`를 읽고 근거와 불확실한 점을 답한다. 읽을 범위가 넓으면 `oh-my-gx:researcher`에 맡겨 결론과 근거 위치만 받는다. 읽기 전용 |
+| 지금 할 수 있는 작업, 누가 뭘 하는지 | 작업 계획표에서 선행이 끝난 대기 작업과 [팀 착수 상태](references/team-work.md)의 확인 범위를 알려 준다. 읽기 전용 |
+| 코드 구조 파악, 원인 조사, 상태 조회 | 관련 코드와 `context/`를 읽고 근거와 불확실한 점을 답한다. 읽을 범위가 넓으면 `gx-dev:researcher`에 맡겨 결론과 근거 위치만 받는다. 읽기 전용 |
 | 계획만, 설계만, “grill me”, “설계를 질문으로 좁혀줘” | [계획과 설계 비판](../gx-tdd/references/planning.md)과 [설계 문답](../gx-tdd/references/design-dialogue.md)으로 미정을 좁혀 대화로 마친다 |
 | 리뷰만 | 변경분을 읽고 근거가 있는 문제만 보고한다. 읽기 전용 |
 | 용어·요구사항·문서 정리, 작업 나누기 | gx-context |
@@ -30,7 +30,6 @@ Codex 등 다른 하네스에서는 먼저 [공통 실행 규약](references/cod
 | 구현한 변경에서 놓친 예외·경계값 | gx-edge-cases |
 | 저장소 밖 자료 조사·기술 비교 | gx-research |
 | 프로젝트 전반의 기술 부채·의존성 진단 | gx-tech-debt |
-| 구조·흐름 그림, 이미 만든 변경의 영향 그림 | gx-visualize. 이미 만든 변경의 영향은 `impact` 뷰다 |
 | 글의 AI 티 빼기, 문장 다듬기 | gx-humanizer |
 | 완료 검증, 커밋, PR | 요청한 것만 gx-verify, gx-commit, gx-pull-request로 넘긴다. 커밋과 PR 둘 다면 커밋이 성공한 뒤 PR |
 | 설정 확인·변경, PR 알림 연결 | [설정](references/settings.md)을 따른다 |
@@ -55,7 +54,7 @@ python <플러그인 루트>/scripts/gx-work.py route --project-root <프로젝�
 
 | `action` | 처리 |
 |---|---|
-| `implement` | 새 작업으로 gx-tdd에 넘긴다 |
+| `implement` | 새 작업으로 gx-tdd에 넘긴다. 결과의 `work-dir`(작업 기록 폴더)도 함께 넘긴다 |
 | `resume` | gx-tdd에 `--resume`으로 넘긴다 |
 | `no-active-run` | 이어갈 작업이 없다고 알린다 |
 | `scope-review-required` | 같은 기능의 후속 요청이면 이 브랜치에서 묻지 않고 이어간다. 요청이 정한 값·동작·종료점은 사용자 결정으로 계획에 넣고, 어긋나는 요구사항 문서도 같은 계획에서 고친다. 말하지 않은 종료점은 기존 값을 쓴다. 다른 기능이면 합치지 않고 `reason`대로 새 브랜치(미커밋 변경이 있으면 새 워크트리)에서 시작하게 알린다 |

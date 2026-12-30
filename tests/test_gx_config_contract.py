@@ -310,11 +310,11 @@ class WorkRoutingCoverageTests(unittest.TestCase):
         self.assertRegex(chain, r"결과[^.\n]*(넘기|전달)")
         self.assertNotIn("수정까지 요청했으면 첫 행으로 간다", self.work)
         # 개발 인계 문자열은 다른 검사(test_gx_arch_pipeline·린트)가 그대로 찾는다.
-        self.assertIn('Skill("oh-my-gx:gx-tdd"', self.work)
+        self.assertIn('Skill("gx-dev:gx-tdd"', self.work)
 
     def test_every_dispatch_passes_the_original_request(self):
         self.assertRegex(self.work, r"요청 원문[^.\n]*넘긴다")
-        self.assertNotRegex(self.work, r'Skill\("oh-my-gx:gx-[a-z-]+"\)')
+        self.assertNotRegex(self.work, r'Skill\("gx-dev:gx-[a-z-]+"\)')
 
 
 if __name__ == "__main__":

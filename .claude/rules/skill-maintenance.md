@@ -1,6 +1,6 @@
 # 스킬 유지보수 규칙
 
-oh-my-gx의 `.claude/skills/gx-*/` 스킬, phase, 참조 파일과 `agents/*.md` 역할 정의를 만들거나 수정할 때 적용한다. Claude Code 동작과 Codex 배포·실행 경로를 한 변경으로 취급한다. 실행 중 도구 대응의 정본은 [Codex 실행 규약](../skills/gx-work/references/codex-runtime.md)이고, 개발 저장소의 하네스 설명은 [Codex 하네스 어댑터](harness-codex.md)다. 실제 세션의 도구 스키마가 문서와 다르면 실제 스키마를 따른다.
+gx-dev의 `.claude/skills/gx-*/` 스킬, phase, 참조 파일과 `agents/*.md` 역할 정의를 만들거나 수정할 때 적용한다. Claude Code 동작과 Codex 배포·실행 경로를 한 변경으로 취급한다. 실행 중 도구 대응의 정본은 [Codex 실행 규약](../skills/gx-work/references/codex-runtime.md)이고, 개발 저장소의 하네스 설명은 [Codex 하네스 어댑터](harness-codex.md)다. 실제 세션의 도구 스키마가 문서와 다르면 실제 스키마를 따른다.
 
 ## 수정 전 확인
 

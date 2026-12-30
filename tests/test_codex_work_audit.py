@@ -44,7 +44,7 @@ class TriggerDescriptionTests(unittest.TestCase):
 
     def test_context_description_sends_development_to_work(self):
         text = description(CONTEXT / "SKILL.md")
-        for marker in (".dev/plan.md", "요구사항 추가", "작업 나눠줘"):
+        for marker in ("dev/plan.md", "요구사항 추가", "작업 나눠줘"):
             self.assertIn(marker, text)
         self.assertRegex(text, r"개발[^.]*gx-work")
 
@@ -63,14 +63,14 @@ class TriggerDescriptionTests(unittest.TestCase):
             "문서 정리": "gx-context",
         }
         self.assertEqual({item["scenario"]: item["expected_skill"] for item in evals},
-                         {name: f"oh-my-gx:{skill}" for name, skill in expected.items()})
+                         {name: f"gx-dev:{skill}" for name, skill in expected.items()})
         for item in evals:
             with self.subTest(scenario=item["scenario"]):
                 self.assertTrue(item["prompt"].strip())
                 self.assertTrue(item["expectations"])
-                self.assertIs(item["should_trigger"], item["expected_skill"] == "oh-my-gx:gx-work")
+                self.assertIs(item["should_trigger"], item["expected_skill"] == "gx-dev:gx-work")
         chained = next(item for item in evals if item["scenario"] == "커밋하고 PR")
-        self.assertEqual(chained["follow-up-skill"], "oh-my-gx:gx-pull-request")
+        self.assertEqual(chained["follow-up-skill"], "gx-dev:gx-pull-request")
 
 
 class WorkIdFormatDocTests(unittest.TestCase):
@@ -106,12 +106,12 @@ class ContextBoundaryTests(unittest.TestCase):
 
     def test_direct_call_points_to_work_instead_of_claiming_handoff(self):
         intake = read(CONTEXT / "references/intake.md")
-        self.assertIn("/oh-my-gx:gx-work", intake)
+        self.assertIn("/gx-dev:gx-work", intake)
         self.assertIn("scripts/intake.py -", intake)
         p9 = read(CONTEXT / "modes/plan.md").split("### P-9. 안내", 1)[1]
         self.assertNotIn("다음: gx-work에 목표·종료 지점·원장/계획 포인터를 인계합니다.", p9)
-        self.assertIn("/oh-my-gx:gx-work", p9)
-        self.assertIn("/oh-my-gx:gx-work", read(CONTEXT / "SKILL.md"))
+        self.assertIn("/gx-dev:gx-work", p9)
+        self.assertIn("/gx-dev:gx-work", read(CONTEXT / "SKILL.md"))
 
     def test_scan_confirmation_offers_cancel(self):
         a0 = read(CONTEXT / "modes/create.md").split("### A-0. 사용자 확인", 1)[1].split("### A-1.", 1)[0]
@@ -170,7 +170,7 @@ class HelperSpecAlignmentTests(unittest.TestCase):
         payload = json.loads(re.search(r"\{.+\}", example).group(0))
         self.assertIn("goal", payload)
         self.assertIn("run_id", payload)
-        self.assertIn(".dev/<branch-slug>", self.questions)
+        self.assertIn("dev/<branch-slug>", self.questions)
 
 
 if __name__ == "__main__":

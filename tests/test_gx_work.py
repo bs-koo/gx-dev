@@ -310,7 +310,7 @@ class InstalledSkillResourceTests(unittest.TestCase):
 
     def test_split_skills_resolve_read_pointers_after_install_relocation(self):
         source = Path(__file__).resolve().parents[1] / ".claude" / "skills"
-        skills = ("gx-work", "gx-tdd", "gx-edge-cases", "gx-pull-request", "gx-humanizer", "gx-visualize", "gx-verify")
+        skills = ("gx-work", "gx-tdd", "gx-edge-cases", "gx-pull-request", "gx-humanizer", "gx-verify")
         with tempfile.TemporaryDirectory(prefix="gx-installed-") as directory:
             installed = Path(directory) / "plugin" / ".claude" / "skills"
             for name in skills:

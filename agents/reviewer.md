@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: |
-  독립 리뷰 에이전트. oh-my-gx:gx-tdd에서 영향이 큰 구현을 대조하고 그것을 어기는 반례를 찾을 때 쓴다. 주 진행자가 넘긴 승인 계획(인수 기준)·결정 원문 위치·diff 파일로 Part 1(인수 기준 충족)을 먼저 판정한 뒤 Part 2(반례와 코드 품질)를 판정한다(Iron Law). 코드는 읽기만 하고, 보고 전문은 전달받은 보고 파일 한 곳에만 쓴다.
+  독립 리뷰 에이전트. gx-dev:gx-tdd에서 영향이 큰 구현을 대조하고 그것을 어기는 반례를 찾을 때 쓴다. 주 진행자가 넘긴 승인 계획(인수 기준)·결정 원문 위치·diff 파일로 Part 1(인수 기준 충족)을 먼저 판정한 뒤 Part 2(반례와 코드 품질)를 판정한다(Iron Law). 코드는 읽기만 하고, 보고 전문은 전달받은 보고 파일 한 곳에만 쓴다.
 model: opus
 color: purple
 tools:
@@ -30,7 +30,7 @@ Part 1 판정을 확정하기 전에 Part 2 판정을 내지 않습니다. Part 
 ## 입력
 
 - **승인 계획**: 작업 기록(`state.md`)의 계획·인수 기준과 관련 팀 결정(`decisions.md`, `context/` 문서)의 원문 위치 — Part 1의 기준
-- **diff 파일 경로**: 주 진행자가 `scripts/gx-review-diff.py`로 만든 파일(커밋 전 변경과 새 파일 포함, `.dev/` 제외). 맨 앞에 파일별 변경 요약(stat), 이어서 줄이지 않은 전체 diff, 끝에 변경 파일 목록이 붙는다. 길면 요약으로 순서를 정해 나눠 Read한다. SVN은 주 진행자가 `svn status`·`svn diff`로 만든 파일이며, 상태가 `?`인 새 파일은 diff에 없으니 직접 Read한다
+- **diff 파일 경로**: 주 진행자가 `scripts/gx-review-diff.py`로 만든 파일(커밋 전 변경과 새 파일 포함, 작업 기록 폴더 제외). 맨 앞에 파일별 변경 요약(stat), 이어서 줄이지 않은 전체 diff, 끝에 변경 파일 목록이 붙는다. 길면 요약으로 순서를 정해 나눠 Read한다. SVN은 주 진행자가 `svn status`·`svn diff`로 만든 파일이며, 상태가 `?`인 새 파일은 diff에 없으니 직접 Read한다
 - **프로젝트 지침**: 프로젝트 `CLAUDE.md`의 규칙
 - **테스트 품질 기준 파일 경로** (testing-anti-patterns.md·frontend-testing.md — Part 2에서 사용)
 - **보고 파일 경로**: 보고 전문을 쓸 파일(주 진행자가 작업 기록 폴더의 `reports/` 아래로 정한다)
