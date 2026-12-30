@@ -345,7 +345,8 @@ class ContextPlanSyncTests(unittest.TestCase):
         plan = self.text("modes/plan.md")
         replan = plan.split("### P-6.", 1)[1].split("### P-7.", 1)[0]
         self.assertIn("폐기는 원장의 `🚫`만 근거로 삼는다", replan)
-        self.assertIn("최댓값 다음 번호를 쓰고 폐기된 번호를 다시 쓰지 않는다", replan)
+        self.assertIn("새 ID는 helper의 `next-id`부터 쓴다", replan)
+        self.assertIn("폐기하거나 보관한 번호를 다시 쓰지 않는다", replan)
         document = self.text("modes/from-document.md")
         ledger = document.split("### C-4-1. 요구사항 원장 반영", 1)[1].split("### C-5.", 1)[0]
         self.assertIn("`INPUT_SCOPE`가 `전체본`일 때만", ledger)

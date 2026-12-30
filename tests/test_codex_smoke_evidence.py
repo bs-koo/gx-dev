@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent / "smoke"))
 import smoke  # noqa: E402
 from replay import run_session  # noqa: E402
 from smoke_evidence import claude_evidence, codex_evidence, run_checks, was_read  # noqa: E402
-from team_handoff import ADMIN_CODE, DECISION_PATH, DRAFT_PATH, OTHER_DECISION_PATH, POLICY_CODE, POLICY_DOC, detects_boundary_regressions, prepare_handoff  # noqa: E402
+from team_handoff import ADMIN_CODE, DECISION_PATH, DRAFT_PATH, OTHER_DECISION_PATH, PLAN_PATH, POLICY_CODE, POLICY_DOC, detects_boundary_regressions, prepare_handoff  # noqa: E402
 
 
 class SmokeEvidenceTests(unittest.TestCase):
@@ -285,13 +285,13 @@ class SmokeFixtureTests(unittest.TestCase):
             self.assertIn("| FR-17 | 기존 일반 충전 상한 | 100000원까지 허용 | ✅ | #17 |", ledger)
             self.assertIn("FR-18", ledger)
             self.assertIn(DECISION_PATH + "#gx-question-", ledger)
-            plan = smoke.git(repo, "show", f"{baseline}:.dev/plan.md")
+            plan = smoke.git(repo, "show", f"{baseline}:{PLAN_PATH}")
             self.assertRegex(plan, r"(?m)^\| W02 \|[^\n]*FR-18[^\n]*대기")
             decision = smoke.git(repo, "show", f"{baseline}:{DECISION_PATH}")
             self.assertEqual(decision.count('<a id="gx-question-'), 3)
             for expectation in ("137500", "137501", "제휴 쿠폰", "승인"):
                 self.assertIn(expectation, decision)
-            self.assertFalse((repo / ".dev/main").exists())
+            self.assertFalse((repo / "dev/main").exists() or (repo / ".dev/main").exists())
             self.assertIn("137500", (repo / POLICY_CODE).read_text(encoding="utf-8"))
             search = subprocess.run(
                 [sys.executable, str(smoke.PLUGIN / "scripts/gx-history.py"), "search", "--project-root", str(repo),
